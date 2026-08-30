@@ -40,10 +40,22 @@
     const r=row.resolution;
     if(r?.error){
       row.check.checked=false;
-      row.reason.textContent=r.error+(r.suggestions?.length?`。字面相似候选（非等价判断）：${r.suggestions.map(s=>s.label).join(' / ')}`:'');
+      row.reason.textContent=r.error+(r.suggestions?.length?`。候选（需人工确认）：${r.suggestions.map(s=>s.label+(s.reason?`（${s.reason}）`:'')).join(' / ')}`:'');
     } else if(r?.optionLabel){
       const methods={exact:'文字完全一致',normalized:'格式标准化匹配',synonym:'同义词匹配',manual:'人工指定网页选项'};
       row.reason.textContent=`${methods[r.method]}${row.field.current?' · 页面已有内容，默认保留':''}`;
+    }
+    if(row.choiceSelect){
+      const menu=row.choiceSelect;menu.replaceChildren(new Option('自动匹配；不确定时在这里人工选择',''));
+      const suggested=new Set();
+      if(r?.suggestions?.length){
+        const group=make('optgroup');group.label='候选选项 · 必须人工确认';
+        for(const s of r.suggestions){const index=row.field.options.findIndex(o=>o.value===s.value&&o.label===s.label);if(index>=0&&!suggested.has(index)){suggested.add(index);group.append(new Option(s.label,String(index)));}}
+        if(group.children.length)menu.append(group);
+      }
+      const rest=make('optgroup');rest.label='全部其他网页选项';
+      row.field.options.forEach((o,i)=>{if(!suggested.has(i))rest.append(new Option(o.label,String(i)));});if(rest.children.length)menu.append(rest);
+      menu.value=row.manualChoice?String(row.field.options.findIndex(o=>o.value===row.manualChoice.value&&o.label===row.manualChoice.label)):'';
     }
     preview(row);
   }
@@ -55,13 +67,15 @@
       const name=field.labels[0]||field.placeholder||field.name||field.id||`未命名字段 ${Number(field.token.slice(1))+1}`;head.append(check,make('span','',name),make('span','badge',field.type));
       const pv=make('div','preview');row.preview=pv;
       const select=make('select');select.setAttribute('aria-label',`${name} 对应资料`);select.append(new Option('— 不填写 / 手动指定资料 —',''));
-      for(const c of catalog)select.append(new Option(`${c.group} · ${c.label}`,c.id));select.value=row.candidateId||'';
+      const suggested=new Set((p.suggestions||[]).map(s=>s.candidateId));
+      if(suggested.size){const group=make('optgroup');group.label='建议资料 · 必须人工确认';for(const s of p.suggestions){const c=catalog.find(c=>c.id===s.candidateId);if(c)group.append(new Option(`${c.group} · ${c.label}`,c.id));}select.append(group);}
+      for(const c of catalog)if(!suggested.has(c.id))select.append(new Option(`${c.group} · ${c.label}`,c.id));select.value=row.candidateId||'';
       const reason=make('div','reason',p.reason||`${row.sourceLabel} · 匹配分 ${Math.round(p.score||0)}/100${field.current?' · 已有内容，默认保留':''}`);row.reason=reason;
+      if(p.suggestions?.length)reason.textContent+=`。建议：${p.suggestions.map(s=>s.label).join(' / ')}（不会自动勾选）`;
       let choiceSelect;
       if(['select-one','radio'].includes(field.type)){
         choiceSelect=make('select');choiceSelect.setAttribute('aria-label',`${name} 网页选项（人工确认）`);choiceSelect.style.marginTop='8px';
-        choiceSelect.append(new Option('自动匹配；不确定时在这里人工选择',''));
-        field.options.forEach((o,i)=>choiceSelect.append(new Option(o.label,String(i))));
+        row.choiceSelect=choiceSelect;
         choiceSelect.onchange=()=>{row.manualChoice=choiceSelect.value===''?null:{...field.options[Number(choiceSelect.value)]};resolveRow(row);row.check.checked=!!row.value&&!row.resolution?.error&&(!field.current||$('overwrite').checked);};
       }
       select.onchange=()=>run(async()=>{row.candidateId=select.value;row.value='';row.check.checked=false;row.sourceLabel='';row.manualChoice=null;if(choiceSelect)choiceSelect.value='';if(select.value){const c=await rpc('VALUE',{scope,index,id:select.value});if(disposed)return;row.value=c.value;row.sourceLabel=c.label;reason.textContent=`已手动指定：${c.label}${field.current?' · 页面已有内容':''}`;resolveRow(row);row.check.checked=!row.resolution?.error&&(!field.current||$('overwrite').checked);}else{reason.textContent='不填写此项';resolveRow(row);}});
@@ -75,8 +89,8 @@
     scanResult=dom.scan();
     const {plan}=await rpc('PLAN',{scope,index,fields:scanResult.fields.map(({current,options,...f})=>f)});if(disposed)return;
     renderRows(plan);refreshAdd();
-    const matched=plan.filter(p=>p.status==='matched').length;
-    status(`识别到 ${scanResult.fields.length} 个可编辑字段，匹配 ${matched} 项。${catalog.length?'':'当前资料为空，请先在资料库录入并保存。'}${scanResult.crossFrames?`\n有 ${scanResult.crossFrames} 个跨域内嵌页面，请人工填写。`:''}${scanResult.skipped?`\n已排除 ${scanResult.skipped} 个敏感或不支持的控件。`:''}${scanResult.capped?'\n只显示前 400 项，请分区处理。':''}\n请核对对应关系后再填写。`);
+    const matched=plan.filter(p=>p.status==='matched').length,suggested=plan.filter(p=>p.suggestions?.length).length;
+    status(`识别到 ${scanResult.fields.length} 个可编辑字段，匹配 ${matched} 项，另有 ${suggested} 项需人工确认建议。${catalog.length?'':'当前资料为空，请先在资料库录入并保存。'}${scanResult.crossFrames?`\n有 ${scanResult.crossFrames} 个跨域内嵌页面，请人工填写。`:''}${scanResult.skipped?`\n已排除 ${scanResult.skipped} 个敏感或不支持的控件。`:''}${scanResult.capped?'\n只显示前 400 项，请分区处理。':''}\n请核对对应关系后再填写。`);
   }
   $('scan').onclick=()=>run(scan);
   $('source').onchange=()=>{const parts=$('source').value.split(':');scope=parts[0];index=Number(parts[1]||0);run(scan);};

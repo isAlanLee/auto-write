@@ -16,3 +16,29 @@ test('rejects unsafe generic substring guesses',()=>{for(const label of ['导师
 test('handles length hints conservatively',()=>{assert.equal(match('姓名（不超过20字）').candidateId,'personal.name');assert.equal(match('姓名与性别').status,'unmatched');});
 test('repeated matching fields require manual choice to prevent duplicate record writes',()=>{const plan=buildPlan([{token:'f0',labels:['项目名称']},{token:'f1',labels:['项目名称']}],candidates(p,'projects',0));assert.ok(plan.every(r=>r.status==='ambiguous'&&r.value===''));});
 test('validates shape, strips unknown keys and preserves identifier text',()=>{const q=validateProfile({...p,unknown:'drop',personal:{...p.personal,postalCode:'001230'}});assert.equal(q.personal.postalCode,'001230');assert.equal(q.unknown,undefined);assert.throws(()=>validateProfile({...p,projects:'bad'}));assert.throws(()=>validateProfile({...p,personal:{name:123}}));});
+
+test('normalizes numbering, width, and optional-field hints',()=>{
+  for(const label of ['1. 本科毕业院校（必填）','２、 本科毕业院校','一、本科毕业院校（请填写学校全称）'])assert.equal(match(label).candidateId,'education.university',label);
+  assert.equal(match('本科所在院系名称').candidateId,'education.college');
+  assert.equal(match('拟报考专业').candidateId,'application.targetMajor');
+});
+test('typo field names only suggest sources without selecting or exposing values',()=>{
+  const field={token:'f0',labels:['本科院糸']},r=matchField(field,sources);
+  assert.equal(r.status,'unmatched');assert.equal(r.candidateId,undefined);
+  assert.ok(r.suggestions.some(s=>s.candidateId==='education.college'));
+  assert.ok(r.suggestions.every(s=>!('value' in s)));
+  assert.equal(buildPlan([field],sources)[0].value,'');
+});
+test('visible qualifiers prevent misleading hidden names and unsafe hints',()=>{
+  for(const label of ['导师姓名','父亲姓名','姓名（拼音）','姓名（请输入姓名拼音）'])assert.notEqual(matchField({labels:[label],name:'xm'},sources).status,'matched',label);
+  for(const label of ['报考院校（代码）','本科院校（请填写学校代码）'])assert.notEqual(matchField({labels:[label],name:'university'},sources).status,'matched',label);
+  assert.equal(match('姓名（请输入验证码）').status,'blocked');
+  assert.equal(matchField({labels:['姓名'],name:'verification_code'},sources).status,'blocked');
+  assert.equal(matchField({labels:['姓名'],name:'pass-word'},sources).status,'blocked');
+});
+test('suggestions preserve target-school, date, and numeric field boundaries',()=>{
+  assert.ok(!match('报考院系名称').suggestions?.some(s=>s.candidateId==='education.college'));
+  const projectSources=[{id:'projects.startDate',label:'开始日期',aliases:['开始日期'],value:'2025-01-01'}];
+  assert.equal(matchField({labels:['结束日期'],name:'开始日期'},projectSources).status,'unmatched');
+  assert.deepEqual(matchField({labels:['四级成绩425'],name:''},[{id:'custom.a',label:'四级成绩426',aliases:['四级成绩426'],value:'secret'}]).suggestions,[]);
+});

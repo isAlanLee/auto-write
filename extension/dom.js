@@ -1,6 +1,6 @@
 (() => {
   if(globalThis.__YANLU_DOM__)return;
-  const unsafe=v=>/验证码|校验码|短信码|密码|动态口令|签名|承诺|同意|captcha|password|verificationcode|otp/i.test(v);
+  const unsafe=v=>/验证码|校验码|短信码|密码|动态口令|签名|承诺|同意|captcha|password|verificationcode|otp/i.test(String(v??'').normalize('NFKC').replace(/[\s_\-]/g,''));
   const visible=e=>!!(e.isConnected && e.getClientRects().length && e.ownerDocument.defaultView.getComputedStyle(e).visibility!=='hidden' && !e.closest('[hidden],[inert],[aria-hidden="true"]'));
   function plain(e) {if(!e)return '';const c=e.cloneNode(true);c.querySelectorAll('input,select,textarea,button,script,style').forEach(n=>n.remove());return c.textContent.trim().slice(0,180);}
   function labels(e,group=false) {
@@ -122,12 +122,14 @@
       // Default submit buttons are intentionally excluded. Never navigate links.
       if(e.tagName==='BUTTON'&&e.type==='submit')continue;
       if(e.tagName==='A'&&e.getAttribute('href')&&!/^#?$|^javascript:\s*(?:void\(0\);?|;?)$/i.test(e.getAttribute('href')))continue;
-      const text=(e.innerText||e.value||e.getAttribute('aria-label')||'').trim().replace(/^[+＋]\s*/,'');
-      if(text.length>26||/提交|保存|删除|移除|报名|支付|缴费|确认|下一步|导入|上传|submit|save|delete|pay/i.test(text))continue;
-      if(!/^(新增|添加|增加)(?:一条|一项)?(?:项目|科研项目|科研经历|获奖|奖励|获奖经历|获奖记录|奖项|荣誉|论文|成果|记录|经历|教育经历)?$|^add(?:\s+(?:project|award|paper|record))?$/i.test(text))continue;
+      const original=(e.innerText||e.value||e.getAttribute('aria-label')||'').trim();
+      if(original.length>60||/提交|保存|删除|移除|报名|支付|缴费|确认|下一步|导入|上传|submit|save|delete|pay/i.test(original))continue;
+      const text=original.normalize('NFKC').replace(/^[+]\s*/,'').replace(/\((?:最多|至多|限)\s*\d+\s*(?:条|项|个)\)\s*$/,'').trim();
+      const chinese=text.replace(/\s+/g,'');
+      if(!/^(新增|添加|增加)(?:一条|一项|新)?(?:项目|科研项目|科研经历|获奖|奖励|获奖经历|获奖记录|奖项|荣誉|论文|成果|记录|经历|教育经历)?$/.test(chinese)&&!/^add(?:\s+(?:project|award|paper|record))?$/i.test(text))continue;
       const container=e.closest('section,fieldset,.card,.panel');
       const context=container?.querySelector('h1,h2,h3,legend')?.textContent.trim().slice(0,40)||'';
-      out.push({el:e,label:`${context?context+' · ':''}${text}`});
+      out.push({el:e,label:`${context?context+' · ':''}${original}`});
     }
     return out;
   }

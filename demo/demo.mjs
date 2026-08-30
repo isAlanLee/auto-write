@@ -17,6 +17,7 @@ $('start-demo').onclick=async()=>{
 $('add-project').onclick=()=>{$('project-form').reset();$('project-dialog').showModal();};
 $('add-award').onclick=()=>{$('award-form').reset();$('award-dialog').showModal();};
 $('close-project').onclick=()=>$('project-dialog').close();$('close-award').onclick=()=>$('award-dialog').close();
+$('show-fuzzy').onclick=()=>$('fuzzy-dialog').showModal();$('close-fuzzy').onclick=()=>$('fuzzy-dialog').close();
 $('project-form').onsubmit=e=>{e.preventDefault();const d=document.createElement('div');d.className='saved-record';d.textContent=`${$('project-name').value} / ${$('project-role').value}\n${$('project-description').value}`;$('project-list').append(d);$('project-dialog').close();};
 $('award-form').onsubmit=e=>{e.preventDefault();const d=document.createElement('div');d.className='saved-record';d.textContent=`${$('award-name').value} / ${$('award-level').value} / ${$('award-prize').value}`;$('award-list').append(d);$('award-dialog').close();};
 $('run-tests').onclick=async()=>{$('run-tests').disabled=true;try{await runDomTests($('fixture'),$('test-output'));}finally{$('run-tests').disabled=false;}};
