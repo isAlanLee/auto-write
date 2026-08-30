@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "研路 · 预推免填报助手",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "description": "本地加密个人资料，预览后辅助填写报名表，支持项目与获奖的逐条录入。不自动提交。",
   "minimum_chrome_version": "114",
   "permissions": ["activeTab", "scripting", "storage"],

@@ -15,16 +15,17 @@
     const before=e.previousElementSibling;if(before&&['LABEL','SPAN','STRONG','DT'].includes(before.tagName))out.push(plain(before));
     return [...new Set(out.filter(Boolean))];
   }
-  function roots(doc) {
+  function roots(doc,ignoreModal=false) {
     const list=[],frames=[];let crossFrames=0;
     const visit=root=>{list.push(root);for(const e of root.querySelectorAll('*')){if(e.shadowRoot)visit(e.shadowRoot);if(e.tagName==='IFRAME'&&visible(e)){try{const d=e.contentDocument;if(d?.documentElement){frames.push(e);visit(d);}else crossFrames++;}catch{crossFrames++;}}}};
     const modal=Array.from(doc.querySelectorAll('dialog[open]')).filter(d=>d.matches(':modal')).at(-1);
-    visit(modal||doc);return {list,crossFrames};
+    visit(ignoreModal?doc:modal||doc);return {list,crossFrames};
   }
   function scan(doc=document) {
     const {list,crossFrames}=roots(doc),fields=[],refs=new Map();let skipped=0;
     for(const root of list){const seenRadios=new Set();for(const e of root.querySelectorAll('input,textarea,select,[contenteditable="true"],[role="combobox"]')) {
       if(!visible(e)||e.disabled||e.readOnly||e.closest('fieldset[disabled]'))continue;
+      if(globalThis.__YANLU_REGION__?.isTarget(e)){skipped++;continue;}
       const type=e.type||e.tagName.toLowerCase();
       if(!['text','email','tel','url','number','date','month','search','radio','textarea','select-one'].includes(type)){skipped++;continue;}
       if(['hidden','submit','button','reset','image','file','password','checkbox'].includes(type)||e.autocomplete==='one-time-code'||unsafe(`${e.name} ${e.id} ${e.placeholder||''}`)){skipped++;continue;}
@@ -137,5 +138,5 @@
     }
     return out;
   }
-  globalThis.__YANLU_DOM__={scan,fill,checkFill,undo,valueFor,addButtons,visible,currentValue,hasContent};
+  globalThis.__YANLU_DOM__={scan,fill,checkFill,undo,valueFor,addButtons,visible,currentValue,hasContent,roots,labels};
 })();

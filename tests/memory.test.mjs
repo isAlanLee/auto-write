@@ -5,6 +5,14 @@ import {rememberField} from '../extension/lib/memory.mjs';
 import {buildPlan} from '../extension/lib/matcher.mjs';
 const request=(label,value,extra={})=>({scope:'basic',section:'education',label,value,field:{type:'text',labels:[label]},...extra});
 const profile=()=>({...emptyProfile(),projects:[{id:'p1',name:'项目甲'},{id:'p2',name:'项目乙'}]});
+test('region memory completes separate personal fields and survives legacy profile validation',()=>{
+  const p=validateProfile({...emptyProfile(),personal:{nativePlace:'原籍贯'}});
+  const r=rememberField(p,request('出生地','示例省 / 演示市 / 测试区',{section:'personal'}));
+  assert.equal(r.candidate.id,'personal.birthPlace');assert.equal(r.profile.personal.nativePlace,'原籍贯');
+  assert.equal(validateProfile(r.profile).personal.birthPlace,'示例省 / 演示市 / 测试区');
+  assert.throws(()=>rememberField(r.profile,request('籍贯地','另一籍贯',{section:'personal'})),/不同内容/);
+  assert.equal(buildPlan([{token:'region',labels:['出生地点']}],candidates(r.profile))[0].value,'示例省 / 演示市 / 测试区');
+});
 
 test('migrates old profiles and preserves categorized and per-record supplements',()=>{
   const old=profile();old.custom=[{id:'c',label:'班级',aliases:'行政班级',value:'演示班'}];

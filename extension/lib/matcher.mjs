@@ -6,6 +6,10 @@ function compatibleField(text,candidate){
   // Inspect qualifiers before removing presentation hints: an instruction can
   // still say "请输入姓名拼音" or "请填写学校代码".
   const t=String(text??'').normalize('NFKC').replace(/\s+/g,''),id=candidate.id||'',terms=(candidate.aliases||[]).map(normalize).join('|');
+  if(/出生地/.test(t)&&/^personal\.(nativePlace|household|birthDate)$/.test(id))return false;
+  if(/籍贯/.test(t)&&/^personal\.(birthPlace|household|birthDate)$/.test(id))return false;
+  if(/户口|户籍/.test(t)&&/^personal\.(birthPlace|nativePlace|birthDate)$/.test(id))return false;
+  if(/出生日期|出生年月|生日/.test(t)&&/^personal\.(birthPlace|nativePlace|household)$/.test(id))return false;
   if(/(?:报考|申请|意向|拟报)(?:院校|学校|院系|学院|专业)/.test(t)&&/^education\.(university|college|major)$/.test(id))return false;
   if(/(?:本科|毕业|就读)(?:院校|学校|院系|学院|专业)/.test(t)&&/^application\.target/.test(id))return false;
   if(/代码|编码/.test(t)&&!/代码|编码/.test(terms))return false;

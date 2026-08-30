@@ -18,7 +18,7 @@ test('vault lifecycle, least privilege, revisions and lock revocation',async()=>
   assert.equal((await send('SAVE',{profile:state.profile,revision:state.revision,token:state.token})).ok,false,'stale write blocked');
   assert.equal((await send('CATALOG',{},page)).ok,false,'page must first be granted');
   assert.equal((await send('OPEN',{tabId:1})).ok,true);
-  assert.deepEqual(injections[0].files,['lib/text-matching.js','lib/choice-matcher.js','dom.js','content.js'],'matching utilities load before DOM processing');
+  assert.deepEqual(injections[0].files,['lib/text-matching.js','lib/choice-matcher.js','dom.js','region-picker.js','region-panel.js','content.js'],'matching utilities and region adapters load before panel');
   const c=await send('CATALOG',{},page);assert.equal(c.ok,true);assert.equal(c.fields[0].value,undefined,'catalog has labels but no values');
   assert.equal((await send('STATE',{profile:true},page)).ok,false,'page cannot read full profile');
   assert.equal((await send('SAVE',{profile:state.profile},page)).ok,false,'page cannot modify vault');

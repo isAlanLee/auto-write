@@ -25,7 +25,8 @@ export const SECTIONS = [
     field('gender','性别',['gender','sex']), field('birthDate','出生日期',['出生年月','生日','date of birth','birthday'],'date'),
     field('idType','证件类型',['身份证件类型','证件种类']), field('idNumber','身份证号',['身份证号码','居民身份证号码','证件号码','身份证件号','身份证件号码','id card','idcard','sfzh']),
     field('ethnicity','民族',['族别']), field('politicalStatus','政治面貌',['政治身份']), field('nationality','国籍',['国家或地区']),
-    field('nativePlace','籍贯'), field('household','户口所在地',['户籍所在地']),
+    field('birthPlace','出生地',['出生地点'],'text','省 / 市 / 区县；与籍贯分别录入'),
+    field('nativePlace','籍贯',['籍贯地'],'text','省 / 市 / 区县'), field('household','户口所在地',['户籍所在地']),
     field('phone','手机号',['手机号码','联系电话','移动电话','联系方式','mobile','phone','sjhm','tel']), field('email','电子邮箱',['邮箱','电子邮件','email','e-mail'],'email'),
     field('address','通讯地址',['通信地址','联系地址','收件地址','邮寄地址'],'textarea'), field('postalCode','邮政编码',['邮编','postcode']),
     field('emergencyName','紧急联系人姓名',['紧急联系人','家长姓名']), field('emergencyPhone','紧急联系人电话',['紧急联系电话','家长电话'])

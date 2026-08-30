@@ -2,6 +2,7 @@ import {sampleProfile} from './sample.mjs';
 import {candidates} from '../extension/lib/schema.mjs';
 import {buildPlan} from '../extension/lib/matcher.mjs';
 import {rememberField} from '../extension/lib/memory.mjs';
+import {runRegionTests} from './region-tests.mjs';
 export async function runDomTests(fixture,output){
   const dom=globalThis.__YANLU_DOM__;let pass=0,fail=0;const lines=[];fixture.hidden=false;fixture.className='test-fixture';
   const assert=(condition,message='断言失败')=>{if(!condition)throw new Error(message);};
@@ -42,5 +43,6 @@ export async function runDomTests(fixture,output){
   await test('补充预检查不触发输入事件，失效或超长字段不通过',async()=>{const s=input('<label>实验平台<input maxlength="10"></label>'),ref=s.refs.get('f0');let n=0;ref.el.addEventListener('input',()=>n++);assert(!dom.checkFill(ref,'演示平台').error);assert(ref.el.value===''&&n===0);assert(dom.checkFill(ref,'a'.repeat(11)).error);ref.el.remove();assert(dom.checkFill(ref,'演示平台').error);});
   await test('新增补充项填写、撤销后记忆仍可在下次扫描复用',async()=>{const s=input('<label>实验平台<input></label>'),p=sampleProfile(),r=rememberField(p,{scope:'projects',index:0,recordId:p.projects[0].id,label:'实验平台',value:'演示平台',field:s.fields[0]});const filled=await dom.fill(s.refs.get('f0'),r.candidate.value);assert(!filled.error);assert(await dom.undo(filled));const next=buildPlan(dom.scan(fixture).fields,candidates(r.profile,'projects',0));assert(next[0].value==='演示平台');assert(buildPlan(dom.scan(fixture).fields,candidates(r.profile,'projects',1))[0].value==='');});
   await test('下拉补充记住显示文字，下一网页内部编号变化仍可复用',async()=>{const s=input('<label>学习形式<select><option value="">请选择</option><option value="01">全日制</option></select></label>'),ready=dom.checkFill(s.refs.get('f0'),'全日制');assert(!ready.error);const r=rememberField(sampleProfile(),{scope:'basic',section:'education',label:'学习形式',value:ready.optionLabel,field:s.fields[0]});assert(r.candidate.value==='全日制');const next=input('<label>学习形式<select><option value="">请选择</option><option value="different-code">全日制</option></select></label>'),plan=buildPlan(next.fields,candidates(r.profile));assert(!(await dom.fill(next.refs.get('f0'),plan[0].value,{sourceId:plan[0].candidateId})).error);assert(next.refs.get('f0').el.value==='different-code');});
+  await runRegionTests({test,assert,fixture});
   fixture.innerHTML='';fixture.hidden=true;lines.push(`\n合计：${pass} 通过，${fail} 失败`);output.textContent=lines.join('\n');output.classList.toggle('fail',fail>0);output.dataset.result=fail?'failed':'passed';
 }
