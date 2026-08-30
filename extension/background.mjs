@@ -66,7 +66,7 @@ async function handle(message,sender) {
       if(!/^https?:\/\//.test(tab.url||'')) throw new Error('请在学校报名网页上使用；浏览器设置页、扩展页和本地文件页不支持。');
       const {grants={}}=await chrome.storage.session.get('grants'); grants[tab.id]=new URL(tab.url).origin;
       await chrome.storage.session.set({grants});
-      try {await chrome.scripting.executeScript({target:{tabId:tab.id},files:['dom.js','content.js']});}
+      try {await chrome.scripting.executeScript({target:{tabId:tab.id},files:['lib/choice-matcher.js','dom.js','content.js']});}
       catch {delete grants[tab.id]; await chrome.storage.session.set({grants}); throw new Error('无法访问此页。请刷新报名页面后重新点击扩展图标。');}
       return {};
     }

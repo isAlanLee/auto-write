@@ -1,6 +1,5 @@
 (() => {
   if(globalThis.__YANLU_DOM__)return;
-  const norm=v=>String(v||'').normalize('NFKC').toLowerCase().replace(/[\s*＊:：()（）\[\]【】_\-\/·.]/g,'').replace(/^(请输入|请填写|请选择)/,'');
   const unsafe=v=>/验证码|校验码|短信码|密码|动态口令|签名|承诺|同意|captcha|password|verificationcode|otp/i.test(v);
   const visible=e=>!!(e.isConnected && e.getClientRects().length && e.ownerDocument.defaultView.getComputedStyle(e).visibility!=='hidden' && !e.closest('[hidden],[inert],[aria-hidden="true"]'));
   function plain(e) {if(!e)return '';const c=e.cloneNode(true);c.querySelectorAll('input,select,textarea,button,script,style').forEach(n=>n.remove());return c.textContent.trim().slice(0,180);}
@@ -40,7 +39,7 @@
       } else if(e.tagName==='SELECT') {
         if(e.multiple){skipped++;continue;}
         options=Array.from(e.options).filter(o=>!o.disabled&&!o.parentElement?.disabled).map(o=>({value:o.value,label:o.text.trim()}));
-        current=e.value?e.selectedOptions[0]?.text||e.value:'';
+        current=e.value&&!globalThis.__YANLU_CHOICE_MATCHER__?.isPlaceholder(e.selectedOptions[0]?.text)?e.selectedOptions[0]?.text||e.value:'';
       }
       if(unsafe(ls.join(' '))){skipped++;continue;}
       const token=`f${fields.length}`;
@@ -50,13 +49,11 @@
     }}
     return {fields,refs,crossFrames,skipped,capped:false};
   }
-  function valueFor(field,raw) {
+  function valueFor(field,raw,context={}) {
     let value=String(raw);
     if(field.type==='select-one'||field.type==='radio') {
-      const choices=field.options.filter(o=>norm(o.label)===norm(value));
-      // Display text takes precedence; numeric option values are often internal IDs.
-      if(choices.length===1)return {value:choices[0].value};
-      return {error:choices.length?'网页选项不唯一，请手动选择':'网页选项没有完全对应值，请手动选择'};
+      if(!globalThis.__YANLU_CHOICE_MATCHER__)return {error:'选项匹配模块未加载，请刷新网页并重新启动助手'};
+      return globalThis.__YANLU_CHOICE_MATCHER__.matchChoice(field,value,context);
     }
     if(field.type==='date'||field.type==='month') {
       value=value.trim().replace(/年|\//g,'-').replace(/月/g,'-').replace(/日/g,'').replace(/-$/,'');
@@ -75,6 +72,10 @@
     if(ref.field.type==='radio')return ref.elements.find(e=>e.checked)?.value||'';
     return ref.el.value||'';
   }
+  function hasContent(ref) {
+    if(ref.field.type==='select-one'&&globalThis.__YANLU_CHOICE_MATCHER__?.isPlaceholder(ref.el.selectedOptions[0]?.text))return false;
+    return !!currentValue(ref);
+  }
   function setNative(e,property,value) {
     const win=e.ownerDocument.defaultView;
     const proto=e.tagName==='SELECT'?win.HTMLSelectElement.prototype:e.tagName==='TEXTAREA'?win.HTMLTextAreaElement.prototype:win.HTMLInputElement.prototype;
@@ -82,16 +83,20 @@
     if(!setter)throw new Error('不支持的输入控件');setter.call(e,value);
     e.dispatchEvent(new win.Event('input',{bubbles:true,composed:true}));e.dispatchEvent(new win.Event('change',{bubbles:true,composed:true}));
   }
-  async function fill(ref,raw,{overwrite=false}={}) {
+  async function fill(ref,raw,{overwrite=false,sourceId,sourceLabel,manualChoice,expectedChoice}={}) {
     if(!ref||!visible(ref.el)||ref.el.disabled||ref.el.readOnly||ref.el.closest('fieldset[disabled]'))return {error:'字段已改变或不可编辑，请重新扫描'};
     if(ref.el.type!==ref.field.type || ref.el.name!==ref.field.name || ref.el.id!==ref.field.id || JSON.stringify(labels(ref.el,ref.field.type==='radio'))!==JSON.stringify(ref.field.labels))return {error:'字段用途已改变，请重新扫描'};
     const modal=Array.from(ref.el.ownerDocument.querySelectorAll('dialog[open]')).filter(d=>d.matches(':modal')).at(-1);
     if(modal&&!modal.contains(ref.el))return {error:'该字段位于当前弹窗之外，请重新扫描'};
     if(ref.field.type==='radio' && ref.elements.some(e=>!e.isConnected))return {error:'单选项已更新，请重新扫描'};
     if(unsafe([...labels(ref.el,ref.field.type==='radio'),ref.el.name,ref.el.id,ref.el.placeholder||''].join(' ')))return {error:'安全字段不参与填写'};
-    if(!overwrite&&currentValue(ref))return {error:'保留网页已有内容'};
-    const fresh=ref.field.type==='select-one'?{...ref.field,options:Array.from(ref.el.options).filter(o=>!o.disabled&&!o.parentElement?.disabled).map(o=>({value:o.value,label:o.text.trim()}))}:{...ref.field,maxLength:ref.el.maxLength??-1};
-    const converted=valueFor(fresh,raw);if(converted.error)return converted;
+    if(!overwrite&&hasContent(ref))return {error:'保留网页已有内容'};
+    let fresh={...ref.field,maxLength:ref.el.maxLength??-1};
+    if(ref.field.type==='select-one')fresh.options=Array.from(ref.el.options).filter(o=>!o.disabled&&!o.parentElement?.disabled).map(o=>({value:o.value,label:o.text.trim()}));
+    if(ref.field.type==='radio')fresh.options=ref.elements.filter(e=>visible(e)&&!e.disabled).map(e=>({value:e.value,label:labels(e).filter(t=>!fresh.labels.includes(t))[0]||e.value}));
+    const converted=valueFor(fresh,raw,{sourceId,sourceLabel,manualChoice});if(converted.error)return converted;
+    if(ref.field.type==='select-one'&&Array.from(ref.el.options).filter(o=>o.value===converted.value).length!==1)return {error:'多个网页选项共用同一个编号，请在网页上手动选择'};
+    if(expectedChoice&&(converted.value!==expectedChoice.value||converted.optionLabel!==expectedChoice.optionLabel))return {error:'网页选项与预览不一致，请重新扫描并核对'};
     const before=currentValue(ref),value=converted.value;
     try {
       if(ref.field.type==='radio') {const radio=ref.elements.find(e=>e.value===value);if(!radio||radio.disabled||!visible(radio))return {error:'该选项不可用'};radio.click();}
@@ -126,5 +131,5 @@
     }
     return out;
   }
-  globalThis.__YANLU_DOM__={scan,fill,undo,valueFor,addButtons,visible,currentValue};
+  globalThis.__YANLU_DOM__={scan,fill,undo,valueFor,addButtons,visible,currentValue,hasContent};
 })();

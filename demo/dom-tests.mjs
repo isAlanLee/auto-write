@@ -21,5 +21,17 @@ export async function runDomTests(fixture,output){
   await test('扫描后更改输入框类型会阻止写入',async()=>{const s=input('<input aria-label="姓名">');s.refs.get('f0').el.type='password';assert((await dom.fill(s.refs.get('f0'),'不应写入')).error);assert(s.refs.get('f0').el.value==='');});
   await test('同源 iframe 字段识别与写入',async()=>{fixture.innerHTML='<iframe title="测试内嵌表单"></iframe>';const frame=fixture.querySelector('iframe');frame.contentDocument.body.innerHTML='<label for="t-frame">电子邮箱</label><input id="t-frame">';const s=dom.scan(fixture);assert(s.fields.length===1);assert(!(await dom.fill(s.refs.get('f0'),'test@example.invalid')).error);assert(frame.contentDocument.querySelector('input').value==='test@example.invalid');});
   await test('开放 Shadow DOM 字段识别',async()=>{const host=document.createElement('div');fixture.append(host);host.attachShadow({mode:'open'}).innerHTML='<label for="t-shadow">姓名</label><input id="t-shadow">';const s=dom.scan(fixture);assert(s.fields.length===1);assert(s.fields[0].labels.includes('姓名'));});
+  await test('完整政治面貌菜单：预备党员简称匹配全称，且不会选正式党员',async()=>{
+    const choices=document.getElementById('political-status').innerHTML;
+    const s=input(`<label>政治面貌<select>${choices}</select></label>`),ref=s.refs.get('f0');
+    const r=dom.valueFor(s.fields[0],'中共预备党员',{sourceId:'personal.politicalStatus'});
+    assert(r.method==='synonym'&&r.optionLabel==='中国共产党预备党员');assert(s.fields[0].current==='','非空编号的请选择也应视为空');
+    const filled=await dom.fill(ref,'中共预备党员',{sourceId:'personal.politicalStatus',expectedChoice:r});assert(!filled.error,filled.error);assert(ref.el.value==='02');
+    assert(await dom.undo(filled));assert(ref.el.value==='-1','撤销保留原占位选项编号');
+  });
+  await test('多个等价网页选项存在歧义时不会自动选择',async()=>{const s=input('<label>政治面貌<select><option value="">请选择</option><option value="a">中国共产党预备党员</option><option value="b">中共党员（预备）</option></select></label>');assert((await dom.fill(s.refs.get('f0'),'中共预备党员')).error);assert(s.refs.get('f0').el.value==='');});
+  await test('选项与预览不一致时停止，即使改成另一种等价说法',async()=>{const s=input('<label>政治面貌<select><option value="">请选择</option><option value="a">中国共产党预备党员</option></select></label>'),ref=s.refs.get('f0');const expectedChoice=dom.valueFor(s.fields[0],'中共预备党员');ref.el.options[1].text='中共党员（预备）';assert((await dom.fill(ref,'中共预备党员',{expectedChoice})).error);assert(ref.el.value==='');});
+  await test('字面相似只建议，显式人工选择后才允许写入',async()=>{const s=input('<select><option value="">请选择</option><option value="a">示例技术学院</option></select>'),ref=s.refs.get('f0');assert((await dom.fill(ref,'示例技木学院')).error);assert(ref.el.value==='');const manualChoice={value:'a',label:'示例技术学院'};const r=await dom.fill(ref,'示例技木学院',{manualChoice});assert(!r.error);assert(ref.el.value==='a');});
+  await test('单选框同义词匹配会重新核对变化后的选项文字',async()=>{const s=input('<fieldset><legend>性别</legend><label><input name="t-synonym-gender" type="radio" value="1">男性</label><label><input name="t-synonym-gender" type="radio" value="2">女性</label></fieldset>'),ref=s.refs.get('f0');const r=await dom.fill(ref,'女');assert(!r.error);assert(await dom.undo(r));fixture.querySelectorAll('label')[1].lastChild.textContent='男性';assert((await dom.fill(ref,'女')).error);assert(!fixture.querySelector(':checked'));});
   fixture.innerHTML='';fixture.hidden=true;lines.push(`\n合计：${pass} 通过，${fail} 失败`);output.textContent=lines.join('\n');output.classList.toggle('fail',fail>0);output.dataset.result=fail?'failed':'passed';
 }

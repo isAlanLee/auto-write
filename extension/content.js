@@ -32,8 +32,21 @@
   function preview(row){
     let value=row.value||'';if(/身份证|证件号/.test(row.sourceLabel||'')&&!$('reveal').checked)value=value.length>8?`${value.slice(0,3)}${'•'.repeat(Math.min(12,value.length-7))}${value.slice(-4)}`:'••••';
     row.preview.textContent=value||'选择下方资料后可预览填写内容';
+    if(row.resolution?.optionLabel)row.preview.textContent=`资料内容：${value}\n将选择：${row.resolution.optionLabel}`;
   }
   function make(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
+  function resolveRow(row){
+    row.resolution=row.value?dom.valueFor(row.field,row.value,{sourceId:row.candidateId,sourceLabel:row.sourceLabel,manualChoice:row.manualChoice}):null;
+    const r=row.resolution;
+    if(r?.error){
+      row.check.checked=false;
+      row.reason.textContent=r.error+(r.suggestions?.length?`。字面相似候选（非等价判断）：${r.suggestions.map(s=>s.label).join(' / ')}`:'');
+    } else if(r?.optionLabel){
+      const methods={exact:'文字完全一致',normalized:'格式标准化匹配',synonym:'同义词匹配',manual:'人工指定网页选项'};
+      row.reason.textContent=`${methods[r.method]}${row.field.current?' · 页面已有内容，默认保留':''}`;
+    }
+    preview(row);
+  }
   function renderRows(plan){
     $('fields').replaceChildren();rows=[];
     for(const field of scanResult.fields){
@@ -44,10 +57,16 @@
       const select=make('select');select.setAttribute('aria-label',`${name} 对应资料`);select.append(new Option('— 不填写 / 手动指定资料 —',''));
       for(const c of catalog)select.append(new Option(`${c.group} · ${c.label}`,c.id));select.value=row.candidateId||'';
       const reason=make('div','reason',p.reason||`${row.sourceLabel} · 匹配分 ${Math.round(p.score||0)}/100${field.current?' · 已有内容，默认保留':''}`);row.reason=reason;
-      if(p.status==='matched'){const converted=dom.valueFor(field,row.value);if(converted.error){check.checked=false;reason.textContent=converted.error;}}
-      select.onchange=()=>run(async()=>{row.candidateId=select.value;row.value='';row.check.checked=false;row.sourceLabel='';if(select.value){const c=await rpc('VALUE',{scope,index,id:select.value});if(disposed)return;row.value=c.value;row.sourceLabel=c.label;const converted=dom.valueFor(field,row.value);reason.textContent=converted.error||`已手动指定：${c.label}${field.current?' · 页面已有内容':''}`;row.check.checked=!converted.error&&(!field.current||$('overwrite').checked);}else reason.textContent='不填写此项';preview(row);});
+      let choiceSelect;
+      if(['select-one','radio'].includes(field.type)){
+        choiceSelect=make('select');choiceSelect.setAttribute('aria-label',`${name} 网页选项（人工确认）`);choiceSelect.style.marginTop='8px';
+        choiceSelect.append(new Option('自动匹配；不确定时在这里人工选择',''));
+        field.options.forEach((o,i)=>choiceSelect.append(new Option(o.label,String(i))));
+        choiceSelect.onchange=()=>{row.manualChoice=choiceSelect.value===''?null:{...field.options[Number(choiceSelect.value)]};resolveRow(row);row.check.checked=!!row.value&&!row.resolution?.error&&(!field.current||$('overwrite').checked);};
+      }
+      select.onchange=()=>run(async()=>{row.candidateId=select.value;row.value='';row.check.checked=false;row.sourceLabel='';row.manualChoice=null;if(choiceSelect)choiceSelect.value='';if(select.value){const c=await rpc('VALUE',{scope,index,id:select.value});if(disposed)return;row.value=c.value;row.sourceLabel=c.label;reason.textContent=`已手动指定：${c.label}${field.current?' · 页面已有内容':''}`;resolveRow(row);row.check.checked=!row.resolution?.error&&(!field.current||$('overwrite').checked);}else{reason.textContent='不填写此项';resolveRow(row);}});
       const locate=make('button','locate','定位网页字段 ↗');locate.onclick=()=>{const e=row.ref.el;if(!dom.visible(e)){status('字段已改变，请重新扫描。',true);return;}e.scrollIntoView({behavior:'smooth',block:'center'});const old=e.style.outline;e.style.outline='3px solid #74a43e';setTimeout(()=>{if(e.style.outline==='rgb(116, 164, 62) solid 3px'||e.style.outline==='3px solid rgb(116, 164, 62)')e.style.outline=old;},1800);};
-      card.append(head,pv,select,reason,locate);$('fields').append(card);rows.push(row);preview(row);
+      card.append(head,pv,select);if(choiceSelect)card.append(choiceSelect);card.append(reason,locate);$('fields').append(card);rows.push(row);resolveRow(row);
     }
     if(!rows.length)$('fields').append(make('div','empty','没有发现可填写的标准字段。\n请先打开编辑表单，或手动操作特殊控件。'));
   }
@@ -63,7 +82,7 @@
   $('source').onchange=()=>{const parts=$('source').value.split(':');scope=parts[0];index=Number(parts[1]||0);run(scan);};
   $('uncheck').onclick=()=>rows.forEach(r=>r.check.checked=false);
   $('reveal').onchange=()=>rows.forEach(preview);
-  $('overwrite').onchange=()=>{if($('overwrite').checked)status('已允许覆盖，但仍只处理你勾选的字段。请逐项核对。');else{for(const row of rows)if(dom.currentValue(row.ref))row.check.checked=false;status('已恢复保留已有内容。');}};
+  $('overwrite').onchange=()=>{if($('overwrite').checked)status('已允许覆盖，但仍只处理你勾选的字段。请逐项核对。');else{for(const row of rows)if(dom.hasContent(row.ref))row.check.checked=false;status('已恢复保留已有内容。');}};
   $('fill').onclick=()=>run(async()=>{
     const selected=rows.filter(r=>r.check.checked&&r.candidateId&&r.value);
     if(!selected.length)return status('请先勾选有对应资料的字段。');
@@ -73,7 +92,8 @@
       if(disposed)break;
       const fresh=await rpc('VALUE',{scope,index,id:row.candidateId});if(disposed)break;
       if(fresh.value!==row.value){row.reason.textContent='资料已修改，请重新扫描后核对';failed++;continue;}
-      const result=await dom.fill(row.ref,row.value,{overwrite:$('overwrite').checked});if(disposed)break;
+      if(row.resolution?.error){row.reason.textContent=row.resolution.error;failed++;continue;}
+      const result=await dom.fill(row.ref,row.value,{overwrite:$('overwrite').checked,sourceId:row.candidateId,sourceLabel:row.sourceLabel,manualChoice:row.manualChoice,expectedChoice:row.resolution?.optionLabel?row.resolution:undefined});if(disposed)break;
       if(result.error){row.reason.textContent=result.error;failed++;}else{lastUndo.push(result);row.reason.textContent='已填写，请检查网页校验结果';row.check.checked=false;success++;}
       status(`正在填写：${success} 项完成，${failed} 项跳过。`);
     }

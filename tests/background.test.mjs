@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-let listener;const areas={local:{},session:{}},levels={},notifications=[];
+let listener;const areas={local:{},session:{}},levels={},notifications=[],injections=[];
 function storage(name){return {async get(key){return key?structuredClone({[key]:areas[name][key]}):structuredClone(areas[name]);},async set(value){Object.assign(areas[name],structuredClone(value));},async remove(key){delete areas[name][key];},async clear(){areas[name]={};},async setAccessLevel(v){levels[name]=v.accessLevel;}};}
-globalThis.chrome={storage:{local:storage('local'),session:storage('session')},runtime:{id:'test-extension',getURL:p=>`chrome-extension://test-extension/${p}`,onMessage:{addListener(fn){listener=fn;}}},tabs:{async get(id){return {id,url:'https://school.example/apply'};},async sendMessage(id,m){notifications.push({id,m});}},scripting:{async executeScript(){return [];}}};
+globalThis.chrome={storage:{local:storage('local'),session:storage('session')},runtime:{id:'test-extension',getURL:p=>`chrome-extension://test-extension/${p}`,onMessage:{addListener(fn){listener=fn;}}},tabs:{async get(id){return {id,url:'https://school.example/apply'};},async sendMessage(id,m){notifications.push({id,m});}},scripting:{async executeScript(args){injections.push(args);return [];}}};
 await import('../extension/background.mjs');
 const trusted={id:'test-extension',url:'chrome-extension://test-extension/options.html'};
 const page={id:'test-extension',url:'https://school.example/apply',tab:{id:1},frameId:0};
@@ -18,6 +18,7 @@ test('vault lifecycle, least privilege, revisions and lock revocation',async()=>
   assert.equal((await send('SAVE',{profile:state.profile,revision:state.revision,token:state.token})).ok,false,'stale write blocked');
   assert.equal((await send('CATALOG',{},page)).ok,false,'page must first be granted');
   assert.equal((await send('OPEN',{tabId:1})).ok,true);
+  assert.deepEqual(injections[0].files,['lib/choice-matcher.js','dom.js','content.js'],'choice matching loads before DOM processing');
   const c=await send('CATALOG',{},page);assert.equal(c.ok,true);assert.equal(c.fields[0].value,undefined,'catalog has labels but no values');
   assert.equal((await send('STATE',{profile:true},page)).ok,false,'page cannot read full profile');
   assert.equal((await send('SAVE',{profile:state.profile},page)).ok,false,'page cannot modify vault');
