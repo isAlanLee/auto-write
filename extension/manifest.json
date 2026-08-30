@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "研路 · 预推免填报助手",
+  "version": "1.0.0",
+  "description": "本地加密个人资料，预览后辅助填写报名表，支持项目与获奖的逐条录入。不自动提交。",
+  "minimum_chrome_version": "114",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "action": { "default_popup": "popup.html", "default_title": "研路 · 填报助手" },
+  "options_page": "options.html",
+  "background": { "service_worker": "background.mjs", "type": "module" },
+  "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'none'" }
+}

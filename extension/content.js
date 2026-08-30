@@ -1,0 +1,93 @@
+(() => {
+  if(globalThis.__YANLU_ASSISTANT__){globalThis.__YANLU_ASSISTANT__.show();return;}
+  const dom=globalThis.__YANLU_DOM__;
+  const host=document.createElement('div');host.id='yanlu-assistant-host';
+  host.style.cssText='all:initial!important;position:fixed!important;top:14px!important;right:14px!important;width:420px!important;max-width:calc(100vw - 28px)!important;height:calc(100vh - 28px)!important;z-index:2147483647!important;display:block!important;';
+  const shadow=host.attachShadow({mode:'closed'});
+  shadow.innerHTML=`<style>
+  :host{font-family:"Segoe UI","Microsoft YaHei",sans-serif;color:#203a30;font-size:13px;color-scheme:light}*{box-sizing:border-box}button,select,input{font:inherit}button{cursor:pointer;background:white;color:#264e3c;border:1px solid #d5dfd1;border-radius:7px;padding:8px 11px}button:hover{background:#edf3e8}button:disabled,select:disabled{opacity:.5;cursor:wait}.primary{background:#236950;color:white;border-color:#236950}.primary:hover{background:#1b543f}select{width:100%;border:1px solid #d5dfd1;background:white;color:#203a30;border-radius:7px;padding:8px;min-width:0}input[type=checkbox]{accent-color:#236950;margin-right:7px}label{line-height:1.6}.shell{height:100%;background:#f8f9f4;border:1px solid #d2ddca;border-radius:16px;box-shadow:0 10px 60px #16352540;display:flex;flex-direction:column;overflow:hidden}.header{padding:17px 19px 12px;border-bottom:1px solid #e0e6d9;background:#eef3e6}.title-row{display:flex;align-items:center;justify-content:space-between}.title{font-size:17px;font-weight:700}.close{border:0;background:transparent;font-size:20px;padding:0 5px}.site{font-size:11px;overflow-wrap:anywhere;color:#4c6b50;margin-top:8px}.body{padding:16px;overflow:auto;flex:1}.note{font-size:11px;line-height:1.7;color:#70806a;margin:8px 0 12px}.label{display:block;font-size:11px;color:#72836b;margin:14px 0 6px}.row{display:flex;gap:8px;margin:9px 0}.row>*{min-width:0}.row select{flex:1}.row button{flex-shrink:0}.row .primary{flex:1}.tools{font-size:11px;display:flex;flex-wrap:wrap;gap:8px 10px;margin:12px 0}.status{font-size:12px;line-height:1.8;background:#edf2e6;border-radius:8px;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere}.status.error{color:#a24230;background:#fff0e8}.field{border:1px solid #dce4d4;border-radius:10px;padding:12px;background:white;margin-top:10px}.field-head{display:flex;align-items:flex-start;gap:5px;font-weight:600;line-height:1.6;overflow-wrap:anywhere}.field-head input{flex:none;margin-top:4px}.badge{font-size:10px;color:#849177;font-weight:400;margin-left:auto;white-space:nowrap}.preview{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.7;margin:8px 0;color:#375344;max-height:100px;overflow:auto;background:#f3f6ed;padding:8px;border-radius:6px}.reason{font-size:11px;color:#9b7442;line-height:1.7;margin-top:7px}.field select{font-size:11px}.field .locate{font-size:10px;border:0;padding:3px 0;margin-top:5px;background:none}.empty{text-align:center;color:#809076;font-size:12px;padding:30px 10px;line-height:1.9}.footer{border-top:1px solid #dfe6d6;padding:13px 16px;background:white}.footer .row{margin:0}.footer .note{margin:8px 0 0}.add-area{border-top:1px dashed #d7e0cd;margin-top:16px;padding-top:2px}details summary{cursor:pointer;font-size:12px;color:#526d46;margin:10px 0}details p{font-size:11px;line-height:1.8;color:#7a846f}[hidden]{display:none!important}
+  </style><section class="shell" role="region" aria-label="研路填报助手"><header class="header"><div class="title-row"><span class="title">研路 · 填报助手</span><button class="close" id="close" title="关闭并清空预览">×</button></div><div id="site" class="site"></div></header><div class="body"><p class="note">请先核对网站域名。填入网页的信息可能被网站自动保存。本工具不会点击报名提交。</p><label class="label" for="source">这次填写哪一份资料？</label><select id="source"><option value="basic">基础资料 · 个人 / 本科 / 申请</option></select><div class="row"><button id="scan" class="primary">扫描 / 重新识别</button><button id="uncheck">取消全选</button></div><div class="tools"><label><input type="checkbox" id="overwrite">允许覆盖已有内容</label><label><input type="checkbox" id="reveal">显示证件完整号码</label></div><div id="status" class="status" role="status">正在连接本机资料库…</div><div id="fields"></div><div class="add-area"><details id="add-details"><summary>项目 / 获奖：辅助点击“新增”</summary><p>只列出可识别的新增按钮。选择并点击一次后，等待表单出现，再重新扫描。找不到按钮时，请直接在网页上手动点击。网站保存由你操作。</p><div class="row"><select id="add-select" aria-label="网页新增按钮"></select><button id="refresh-add">刷新</button></div><button id="click-add">点击所选新增按钮</button></details></div><details><summary>未识别、未显示的字段怎么办？</summary><p>可在字段卡片下拉菜单中指定对应资料。自定义下拉框、省市联动、富文本、附件、验证码、签名与跨域内嵌页面需要人工操作。若想减少遮挡，可关闭面板，填写内容不会消失。</p></details></div><footer class="footer"><div class="row"><button id="fill" class="primary">填写已勾选项</button><button id="undo" disabled>撤销上次填写</button></div><p class="note">填写后请检查网页校验提示。撤销仅恢复仍保持助手填写值的字段，不能撤销网站自动保存。</p></footer></section>`;
+  (document.body||document.documentElement).append(host);
+  const $=id=>shadow.getElementById(id);
+  let scope='basic',index=0,catalog=[],rows=[],scanResult=null,addCandidates=[],lastUndo=[],busy=false,disposed=false;
+  function positionInModal(){if(disposed)return;const modal=Array.from(document.querySelectorAll('dialog[open]')).filter(d=>d.matches(':modal')).at(-1);const parent=modal||document.body||document.documentElement;if(host.parentNode!==parent)parent.append(host);}
+  const modalObserver=new MutationObserver(positionInModal);modalObserver.observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['open']});positionInModal();
+  function status(text,error=false){if(disposed)return;$('status').textContent=text;$('status').classList.toggle('error',error);}
+  async function rpc(type,payload={}){const r=await chrome.runtime.sendMessage({type,...payload});if(!r?.ok)throw new Error(r?.error||'扩展连接中断，请重新启动助手。');return r;}
+  function destroy(){disposed=true;modalObserver.disconnect();rows=[];catalog=[];scanResult=null;lastUndo=[];addCandidates=[];shadow.replaceChildren();host.remove();delete globalThis.__YANLU_ASSISTANT__;chrome.runtime.onMessage.removeListener(onMessage);}
+  function onMessage(m){if(m.type==='YANLU_LOCK')destroy();}
+  chrome.runtime.onMessage.addListener(onMessage);
+  globalThis.__YANLU_ASSISTANT__={show(){if(!disposed)host.scrollIntoView({block:'nearest'});}};
+  $('site').textContent=`当前网站：${location.origin}`;
+  $('close').onclick=destroy;
+  function setBusy(value){busy=value;for(const e of shadow.querySelectorAll('button,select,input'))if(e.id!=='close')e.disabled=value;$('undo').disabled=value||!lastUndo.length;}
+  async function run(fn){if(busy||disposed)return;setBusy(true);try{await fn();}catch(e){status(e.message,true);}finally{if(!disposed)setBusy(false);}}
+  async function loadCatalog(){
+    const c=await rpc('CATALOG',{scope,index});if(disposed)return;catalog=c.fields;
+    const selected=$('source').value;$('source').replaceChildren(new Option('基础资料 · 个人 / 本科 / 申请','basic'));
+    for(const group of c.records){if(!group.items.length)continue;const og=document.createElement('optgroup');og.label=group.title;for(const record of group.items)og.append(new Option(`${record.index+1}. ${record.name}`,`${group.key}:${record.index}`));$('source').append(og);}
+    $('source').value=selected;if(!$('source').value){scope='basic';index=0;$('source').value='basic';catalog=(await rpc('CATALOG',{scope,index})).fields;}
+  }
+  function refreshAdd(){addCandidates=dom.addButtons();$('add-select').replaceChildren(new Option(addCandidates.length?'请选择一个新增按钮':'未识别到安全的新增按钮',''));addCandidates.forEach((c,i)=>$('add-select').append(new Option(`${i+1}. ${c.label}`,String(i))));}
+  function preview(row){
+    let value=row.value||'';if(/身份证|证件号/.test(row.sourceLabel||'')&&!$('reveal').checked)value=value.length>8?`${value.slice(0,3)}${'•'.repeat(Math.min(12,value.length-7))}${value.slice(-4)}`:'••••';
+    row.preview.textContent=value||'选择下方资料后可预览填写内容';
+  }
+  function make(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
+  function renderRows(plan){
+    $('fields').replaceChildren();rows=[];
+    for(const field of scanResult.fields){
+      const p=plan.find(p=>p.token===field.token)||{},row={...p,field,ref:scanResult.refs.get(field.token)};
+      const card=make('div','field'),head=make('label','field-head'),check=make('input');check.type='checkbox';check.checked=p.status==='matched'&&(!field.current||$('overwrite').checked);row.check=check;
+      const name=field.labels[0]||field.placeholder||field.name||field.id||`未命名字段 ${Number(field.token.slice(1))+1}`;head.append(check,make('span','',name),make('span','badge',field.type));
+      const pv=make('div','preview');row.preview=pv;
+      const select=make('select');select.setAttribute('aria-label',`${name} 对应资料`);select.append(new Option('— 不填写 / 手动指定资料 —',''));
+      for(const c of catalog)select.append(new Option(`${c.group} · ${c.label}`,c.id));select.value=row.candidateId||'';
+      const reason=make('div','reason',p.reason||`${row.sourceLabel} · 匹配分 ${Math.round(p.score||0)}/100${field.current?' · 已有内容，默认保留':''}`);row.reason=reason;
+      if(p.status==='matched'){const converted=dom.valueFor(field,row.value);if(converted.error){check.checked=false;reason.textContent=converted.error;}}
+      select.onchange=()=>run(async()=>{row.candidateId=select.value;row.value='';row.check.checked=false;row.sourceLabel='';if(select.value){const c=await rpc('VALUE',{scope,index,id:select.value});if(disposed)return;row.value=c.value;row.sourceLabel=c.label;const converted=dom.valueFor(field,row.value);reason.textContent=converted.error||`已手动指定：${c.label}${field.current?' · 页面已有内容':''}`;row.check.checked=!converted.error&&(!field.current||$('overwrite').checked);}else reason.textContent='不填写此项';preview(row);});
+      const locate=make('button','locate','定位网页字段 ↗');locate.onclick=()=>{const e=row.ref.el;if(!dom.visible(e)){status('字段已改变，请重新扫描。',true);return;}e.scrollIntoView({behavior:'smooth',block:'center'});const old=e.style.outline;e.style.outline='3px solid #74a43e';setTimeout(()=>{if(e.style.outline==='rgb(116, 164, 62) solid 3px'||e.style.outline==='3px solid rgb(116, 164, 62)')e.style.outline=old;},1800);};
+      card.append(head,pv,select,reason,locate);$('fields').append(card);rows.push(row);preview(row);
+    }
+    if(!rows.length)$('fields').append(make('div','empty','没有发现可填写的标准字段。\n请先打开编辑表单，或手动操作特殊控件。'));
+  }
+  async function scan(){
+    rows=[];$('fields').replaceChildren();status('正在识别可见字段…');await loadCatalog();if(disposed)return;
+    scanResult=dom.scan();
+    const {plan}=await rpc('PLAN',{scope,index,fields:scanResult.fields.map(({current,options,...f})=>f)});if(disposed)return;
+    renderRows(plan);refreshAdd();
+    const matched=plan.filter(p=>p.status==='matched').length;
+    status(`识别到 ${scanResult.fields.length} 个可编辑字段，匹配 ${matched} 项。${catalog.length?'':'当前资料为空，请先在资料库录入并保存。'}${scanResult.crossFrames?`\n有 ${scanResult.crossFrames} 个跨域内嵌页面，请人工填写。`:''}${scanResult.skipped?`\n已排除 ${scanResult.skipped} 个敏感或不支持的控件。`:''}${scanResult.capped?'\n只显示前 400 项，请分区处理。':''}\n请核对对应关系后再填写。`);
+  }
+  $('scan').onclick=()=>run(scan);
+  $('source').onchange=()=>{const parts=$('source').value.split(':');scope=parts[0];index=Number(parts[1]||0);run(scan);};
+  $('uncheck').onclick=()=>rows.forEach(r=>r.check.checked=false);
+  $('reveal').onchange=()=>rows.forEach(preview);
+  $('overwrite').onchange=()=>{if($('overwrite').checked)status('已允许覆盖，但仍只处理你勾选的字段。请逐项核对。');else{for(const row of rows)if(dom.currentValue(row.ref))row.check.checked=false;status('已恢复保留已有内容。');}};
+  $('fill').onclick=()=>run(async()=>{
+    const selected=rows.filter(r=>r.check.checked&&r.candidateId&&r.value);
+    if(!selected.length)return status('请先勾选有对应资料的字段。');
+    if($('overwrite').checked&&!confirm(`允许覆盖模式：将处理 ${selected.length} 项，可能替换网页已有内容。确定填写？`))return;
+    lastUndo=[];let success=0,failed=0;
+    for(const row of selected){
+      if(disposed)break;
+      const fresh=await rpc('VALUE',{scope,index,id:row.candidateId});if(disposed)break;
+      if(fresh.value!==row.value){row.reason.textContent='资料已修改，请重新扫描后核对';failed++;continue;}
+      const result=await dom.fill(row.ref,row.value,{overwrite:$('overwrite').checked});if(disposed)break;
+      if(result.error){row.reason.textContent=result.error;failed++;}else{lastUndo.push(result);row.reason.textContent='已填写，请检查网页校验结果';row.check.checked=false;success++;}
+      status(`正在填写：${success} 项完成，${failed} 项跳过。`);
+    }
+    status(`已填写 ${success} 项，跳过 ${failed} 项。\n请复核网页内容及校验提示；没有点击保存或提交。`);
+  });
+  $('undo').onclick=()=>run(async()=>{await rpc('CATALOG',{scope,index});let n=0;for(const entry of [...lastUndo].reverse()){if(disposed)break;if(await dom.undo(entry))n++;}if(disposed)return;status(`已恢复 ${n} 项。其余字段可能已被你或网站修改，为避免误覆盖未恢复。网站的自动保存无法由此撤销。`);lastUndo=[];});
+  $('refresh-add').onclick=refreshAdd;
+  $('click-add').onclick=()=>run(async()=>{
+    const v=$('add-select').value;if(v==='')return status('请先选择要点击的新增按钮。');const chosen=addCandidates[Number(v)];
+    await rpc('CATALOG',{scope,index});if(disposed)return;
+    if(!chosen||!dom.addButtons().some(c=>c.el===chosen.el))return status('新增按钮已改变，请刷新按钮列表。',true);
+    if(!confirm(`将点击网页上的“${chosen.label}”一次。请确认是要新增的栏目。之后仍需重新扫描，保存由你操作。`))return;
+    chosen.el.click();rows=[];$('fields').replaceChildren();scanResult=null;$('add-select').value='';
+    status('已点击一次新增按钮。等待网页表单出现后，点击“扫描 / 重新识别”，核对并填写。');
+  });
+  run(scan);
+})();

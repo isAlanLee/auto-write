@@ -1,0 +1,51 @@
+# Dependencies and generated artifacts
+node_modules/
+dist/
+coverage/
+.nyc_output/
+.cache/
+*.tsbuildinfo
+
+# Runtime logs and temporary files
+*.log
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
+~$*
+
+# Local environment and credentials (keep safe example templates)
+.env
+.env.*
+!.env.example
+!.env.sample
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+secrets.json
+.npmrc.local
+
+# Personal application data and encrypted backups must stay local
+研路-加密备份-*.json
+yanlu-vault*.json
+yanlu-backup*.json
+vault.json
+profile.json
+personal-data/
+private/
+backups/
+browser-profile/
+browser-profiles/
+
+# Machine-specific editor, OS and agent state
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
+.codex/
+.agents/
+codex.md

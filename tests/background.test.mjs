@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+let listener;const areas={local:{},session:{}},levels={},notifications=[];
+function storage(name){return {async get(key){return key?structuredClone({[key]:areas[name][key]}):structuredClone(areas[name]);},async set(value){Object.assign(areas[name],structuredClone(value));},async remove(key){delete areas[name][key];},async clear(){areas[name]={};},async setAccessLevel(v){levels[name]=v.accessLevel;}};}
+globalThis.chrome={storage:{local:storage('local'),session:storage('session')},runtime:{id:'test-extension',getURL:p=>`chrome-extension://test-extension/${p}`,onMessage:{addListener(fn){listener=fn;}}},tabs:{async get(id){return {id,url:'https://school.example/apply'};},async sendMessage(id,m){notifications.push({id,m});}},scripting:{async executeScript(){return [];}}};
+await import('../extension/background.mjs');
+const trusted={id:'test-extension',url:'chrome-extension://test-extension/options.html'};
+const page={id:'test-extension',url:'https://school.example/apply',tab:{id:1},frameId:0};
+const send=(type,data={},sender=trusted)=>new Promise(resolve=>listener({type,...data},sender,resolve));
+test('vault lifecycle, least privilege, revisions and lock revocation',async()=>{
+  assert.equal((await send('STATE')).exists,false);
+  assert.equal((await send('CREATE',{password:'only-for-tests-123'})).ok,true);
+  assert.equal(levels.local,'TRUSTED_CONTEXTS');assert.equal(levels.session,'TRUSTED_CONTEXTS');
+  assert.ok(!JSON.stringify(areas.local).includes('only-for-tests-123'));
+  const state=await send('STATE',{profile:true});assert.equal(state.unlocked,true);
+  state.profile.personal.name='测试同学';
+  const saved=await send('SAVE',{profile:state.profile,revision:state.revision,token:state.token});assert.equal(saved.revision,1);
+  assert.equal((await send('SAVE',{profile:state.profile,revision:state.revision,token:state.token})).ok,false,'stale write blocked');
+  assert.equal((await send('CATALOG',{},page)).ok,false,'page must first be granted');
+  assert.equal((await send('OPEN',{tabId:1})).ok,true);
+  const c=await send('CATALOG',{},page);assert.equal(c.ok,true);assert.equal(c.fields[0].value,undefined,'catalog has labels but no values');
+  assert.equal((await send('STATE',{profile:true},page)).ok,false,'page cannot read full profile');
+  assert.equal((await send('SAVE',{profile:state.profile},page)).ok,false,'page cannot modify vault');
+  assert.equal((await send('CATALOG',{}, {...page,url:'https://other.example/apply'})).ok,false,'origin grant enforced');
+  assert.equal((await send('CATALOG',{}, {...page,frameId:3})).ok,false,'ungranted iframe denied');
+  const plan=await send('PLAN',{fields:[{token:'f0',labels:['姓名']}],scope:'basic',index:0},page);assert.equal(plan.plan[0].value,'测试同学');
+  assert.equal((await send('LOCK')).ok,true);assert.equal((await send('CATALOG',{},page)).ok,false);assert.equal(areas.session.unlocked,undefined);assert.equal(notifications.length,1);
+  assert.equal((await send('UNLOCK',{password:'wrong'})).ok,false);assert.equal((await send('UNLOCK',{password:'only-for-tests-123'})).ok,true);
+  const unlocked=await send('STATE',{profile:true});assert.equal(unlocked.profile.personal.name,'测试同学');assert.notEqual(unlocked.token,state.token);
+  const exported=await send('EXPORT');assert.equal((await send('IMPORT',{vault:exported.vault,password:'wrong'})).ok,false);assert.equal((await send('STATE')).unlocked,true,'failed import preserves original session');
+  assert.equal((await send('IMPORT',{vault:exported.vault,password:'only-for-tests-123'})).ok,true);
+  assert.equal((await send('DELETE')).ok,true);assert.equal((await send('STATE')).exists,false);
+});

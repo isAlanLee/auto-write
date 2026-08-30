@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {emptyProfile,candidates,validateProfile} from '../extension/lib/schema.mjs';
+import {buildPlan,matchField} from '../extension/lib/matcher.mjs';
+const p=emptyProfile();p.personal={name:'测试同学',idNumber:'TEST-ID',phone:'TEST-PHONE',emergencyName:'测试家长',emergencyPhone:'TEST-EMERGENCY'};p.education={university:'测试本科学校',college:'计算机学院',major:'计算机科学',gpa:'3.8',gpaScale:'4.0'};p.application={targetUniversity:'测试报考学校',targetCollege:'软件学院',targetMajor:'软件工程',projectSummary:'科研经历摘要'};p.projects=[{id:'p1',name:'测试项目',role:'负责人',description:'测试项目描述'}];p.awards=[{id:'a1',name:'测试奖项',level:'国家级',prize:'一等奖',rank:'1'}];
+const sources=candidates(p);
+const match=label=>matchField({labels:[label]},sources);
+test('identifies Chinese synonyms, normalized punctuation, and standard English names',()=>{assert.equal(match('学生姓名： *').candidateId,'personal.name');assert.equal(matchField({labels:[],name:'full_name'},sources).candidateId,'personal.name');assert.equal(match('身份证号码').candidateId,'personal.idNumber');});
+test('does not confuse undergraduate school with target school',()=>{assert.equal(match('本科院校').candidateId,'education.university');assert.equal(match('报考学校').candidateId,'application.targetUniversity');assert.equal(match('申请学院').candidateId,'application.targetCollege');assert.equal(match('学校').status,'unmatched');});
+test('does not confuse emergency contact with applicant name and phone',()=>{assert.equal(match('紧急联系人姓名').candidateId,'personal.emergencyName');assert.equal(match('紧急联系人电话').candidateId,'personal.emergencyPhone');assert.equal(match('手机号码').candidateId,'personal.phone');});
+test('blocks sensitive inputs even if misleading labels match',()=>{assert.equal(matchField({labels:['姓名'],name:'password'},sources).status,'blocked');assert.equal(match('短信验证码').status,'blocked');});
+test('separates award level and prize',()=>{const c=candidates(p,'awards',0);assert.equal(matchField({labels:['获奖级别']},c).candidateId,'awards.level');assert.equal(matchField({labels:['获奖等级']},c).candidateId,'awards.prize');});
+test('scope limits project fields to the selected record',()=>{assert.equal(match('项目名称').status,'unmatched');assert.equal(matchField({labels:['项目名称']},candidates(p,'projects',0)).candidateId,'projects.name');assert.deepEqual(candidates(p,'projects',99),[]);assert.equal(matchField({labels:['姓名']},candidates(p,'projects',0)).status,'unmatched');});
+test('duplicate aliases are ambiguous and carry no value',()=>{const c=[...sources,{id:'custom.x',label:'another',value:'bad',aliases:['姓名']}];const [plan]=buildPlan([{token:'f0',labels:['姓名']}],c);assert.equal(plan.status,'ambiguous');assert.equal(plan.value,'');});
+test('rejects unsafe generic substring guesses',()=>{for(const label of ['导师姓名','父亲姓名','姓名拼音','手机号验证码','报考学校代码','本科学校代码'])assert.notEqual(match(label).status,'matched',label);});
+test('handles length hints conservatively',()=>{assert.equal(match('姓名（不超过20字）').candidateId,'personal.name');assert.equal(match('姓名与性别').status,'unmatched');});
+test('repeated matching fields require manual choice to prevent duplicate record writes',()=>{const plan=buildPlan([{token:'f0',labels:['项目名称']},{token:'f1',labels:['项目名称']}],candidates(p,'projects',0));assert.ok(plan.every(r=>r.status==='ambiguous'&&r.value===''));});
+test('validates shape, strips unknown keys and preserves identifier text',()=>{const q=validateProfile({...p,unknown:'drop',personal:{...p.personal,postalCode:'001230'}});assert.equal(q.personal.postalCode,'001230');assert.equal(q.unknown,undefined);assert.throws(()=>validateProfile({...p,projects:'bad'}));assert.throws(()=>validateProfile({...p,personal:{name:123}}));});
