@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-let listener;const areas={local:{},session:{}},levels={},notifications=[],injections=[];
-function storage(name){return {async get(key){return key?structuredClone({[key]:areas[name][key]}):structuredClone(areas[name]);},async set(value){Object.assign(areas[name],structuredClone(value));},async remove(key){delete areas[name][key];},async clear(){areas[name]={};},async setAccessLevel(v){levels[name]=v.accessLevel;}};}
+let listener,failLocal=false;const areas={local:{},session:{}},levels={},notifications=[],injections=[];
+function storage(name){return {async get(key){return key?structuredClone({[key]:areas[name][key]}):structuredClone(areas[name]);},async set(value){if(name==='local'&&failLocal)throw new Error('模拟存储空间不足');Object.assign(areas[name],structuredClone(value));},async remove(key){delete areas[name][key];},async clear(){areas[name]={};},async setAccessLevel(v){levels[name]=v.accessLevel;}};}
 globalThis.chrome={storage:{local:storage('local'),session:storage('session')},runtime:{id:'test-extension',getURL:p=>`chrome-extension://test-extension/${p}`,onMessage:{addListener(fn){listener=fn;}}},tabs:{async get(id){return {id,url:'https://school.example/apply'};},async sendMessage(id,m){notifications.push({id,m});}},scripting:{async executeScript(args){injections.push(args);return [];}}};
 await import('../extension/background.mjs');
 const trusted={id:'test-extension',url:'chrome-extension://test-extension/options.html'};
@@ -31,4 +31,28 @@ test('vault lifecycle, least privilege, revisions and lock revocation',async()=>
   const exported=await send('EXPORT');assert.equal((await send('IMPORT',{vault:exported.vault,password:'wrong'})).ok,false);assert.equal((await send('STATE')).unlocked,true,'failed import preserves original session');
   assert.equal((await send('IMPORT',{vault:exported.vault,password:'only-for-tests-123'})).ok,true);
   assert.equal((await send('DELETE')).ok,true);assert.equal((await send('STATE')).exists,false);
+});
+
+test('remember API encrypts new values, enforces grants and prevents concurrent or stale overwrites',async()=>{
+  await send('CREATE',{password:'only-for-memory-tests'});
+  const s=await send('STATE',{profile:true});s.profile.projects=[{id:'p1',name:'演示项目一'},{id:'p2',name:'演示项目二'}];await send('SAVE',{profile:s.profile,revision:s.revision,token:s.token});
+  const make=(catalog,label='研究设备',value='虚构设备')=>({scope:'projects',index:0,recordId:'p1',section:'personal',label,value,field:{type:'text',labels:[label]},revision:catalog.revision,token:catalog.token});
+  assert.equal((await send('REMEMBER',make(s),page)).ok,false,'ungranted page cannot write');await send('OPEN',{tabId:1});
+  const old=await send('STATE',{profile:true}),c=await send('CATALOG',{scope:'projects',index:0},page);
+  assert.equal((await send('REMEMBER',make(c),{...page,frameId:1})).ok,false);assert.equal((await send('REMEMBER',make(c),{...page,url:'https://other.example/'})).ok,false);
+  const r=await send('REMEMBER',make(c),page);assert.equal(r.ok,true);assert.equal(r.candidate.value,'虚构设备');assert.equal(r.revision,c.revision+1);
+  assert.ok(!JSON.stringify(areas.local).includes('虚构设备'),'persistent storage contains ciphertext only');
+  assert.equal((await send('REMEMBER',make(c,'其他设备'),page)).ok,false,'old catalog cannot write');
+  assert.equal((await send('SAVE',{profile:old.profile,revision:old.revision,token:old.token})).ok,false,'stale options page cannot erase new memory');
+  let current=await send('CATALOG',{scope:'projects',index:0},page);
+  const repeated=await send('REMEMBER',make(current),page);assert.equal(repeated.revision,current.revision,'identical retry is not duplicated');
+  assert.equal((await send('REMEMBER',{...make(current),index:1},page)).ok,false,'stable record ID protects wrong slot');
+  assert.equal((await send('REMEMBER',make(current,'研究设备','另一设备'),page)).ok,false,'no silent replacement');
+  const before=structuredClone(areas.local.vault);failLocal=true;const failed=await send('REMEMBER',make(current,'经费来源'),page);failLocal=false;
+  assert.equal(failed.ok,false);assert.deepEqual(areas.local.vault,before);assert.equal(areas.session.unlocked.revision,current.revision);
+  const results=await Promise.all([send('REMEMBER',make(current,'经费来源','来源甲'),page),send('REMEMBER',make(current,'实验地点','地点乙'),page)]);assert.equal(results.filter(r=>r.ok).length,1);
+  const exported=await send('EXPORT');await send('LOCK');assert.equal((await send('REMEMBER',make(current),page)).ok,false);
+  await send('UNLOCK',{password:'only-for-memory-tests'});let restored=await send('STATE',{profile:true});assert.equal(restored.profile.projects[0].extraFields.length,2);assert.equal(restored.profile.projects[1].extraFields.length,0);
+  await send('IMPORT',{vault:exported.vault,password:'only-for-memory-tests'});restored=await send('STATE',{profile:true});assert.equal(restored.profile.projects[0].extraFields[0].value,'虚构设备');
+  await send('DELETE');
 });

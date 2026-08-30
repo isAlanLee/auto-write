@@ -83,7 +83,7 @@
     if(!setter)throw new Error('不支持的输入控件');setter.call(e,value);
     e.dispatchEvent(new win.Event('input',{bubbles:true,composed:true}));e.dispatchEvent(new win.Event('change',{bubbles:true,composed:true}));
   }
-  async function fill(ref,raw,{overwrite=false,sourceId,sourceLabel,manualChoice,expectedChoice}={}) {
+  function checkFill(ref,raw,{overwrite=false,sourceId,sourceLabel,manualChoice,expectedChoice}={}) {
     if(!ref||!visible(ref.el)||ref.el.disabled||ref.el.readOnly||ref.el.closest('fieldset[disabled]'))return {error:'字段已改变或不可编辑，请重新扫描'};
     if(ref.el.type!==ref.field.type || ref.el.name!==ref.field.name || ref.el.id!==ref.field.id || JSON.stringify(labels(ref.el,ref.field.type==='radio'))!==JSON.stringify(ref.field.labels))return {error:'字段用途已改变，请重新扫描'};
     const modal=Array.from(ref.el.ownerDocument.querySelectorAll('dialog[open]')).filter(d=>d.matches(':modal')).at(-1);
@@ -97,6 +97,10 @@
     const converted=valueFor(fresh,raw,{sourceId,sourceLabel,manualChoice});if(converted.error)return converted;
     if(ref.field.type==='select-one'&&Array.from(ref.el.options).filter(o=>o.value===converted.value).length!==1)return {error:'多个网页选项共用同一个编号，请在网页上手动选择'};
     if(expectedChoice&&(converted.value!==expectedChoice.value||converted.optionLabel!==expectedChoice.optionLabel))return {error:'网页选项与预览不一致，请重新扫描并核对'};
+    return converted;
+  }
+  async function fill(ref,raw,options={}) {
+    const converted=checkFill(ref,raw,options);if(converted.error)return converted;
     const before=currentValue(ref),value=converted.value;
     try {
       if(ref.field.type==='radio') {const radio=ref.elements.find(e=>e.value===value);if(!radio||radio.disabled||!visible(radio))return {error:'该选项不可用'};radio.click();}
@@ -133,5 +137,5 @@
     }
     return out;
   }
-  globalThis.__YANLU_DOM__={scan,fill,undo,valueFor,addButtons,visible,currentValue,hasContent};
+  globalThis.__YANLU_DOM__={scan,fill,checkFill,undo,valueFor,addButtons,visible,currentValue,hasContent};
 })();

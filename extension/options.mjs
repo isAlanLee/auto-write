@@ -1,7 +1,7 @@
 import {SECTIONS,RECORDS,emptyProfile} from './lib/schema.mjs';
 import {rpc,downloadJSON} from './lib/client.mjs';
 const $=id=>document.getElementById(id);
-let profile=null, revision=0, token='', section='personal', dirty=false, edits=0, exists=false, pendingVault=null, toastTimer;
+let profile=null, revision=0, token='', section='personal', dirty=false, edits=0, exists=false, pendingVault=null, toastTimer,saving=false;
 const sections=[...SECTIONS.map(s=>({id:s.id,title:s.title,icon:s.icon})),...Object.entries(RECORDS).map(([id,s],i)=>({id,title:s.title,icon:`0${i+4}`})),{id:'custom',title:'自定义字段',icon:'07'},{id:'settings',title:'备份与使用',icon:'08'}];
 function el(tag,cls,text) {const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
 function toast(message) {$('notice').textContent=message;$('notice').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('notice').hidden=true,5000);}
@@ -25,10 +25,26 @@ function inputField(parent,f,obj) {
   const input=el(f.type==='textarea'?'textarea':'input');input.id=id;
   if(input.tagName==='INPUT')input.type=f.type==='email'?'email':'text';
   input.value=obj[f.key]||'';input.autocomplete='off';input.spellcheck=false;
-  input.maxLength=20000;
+  input.maxLength=f.key==='label'?100:f.key==='aliases'?1000:20000;
   if(['date','month'].includes(f.type))input.placeholder='YYYY-MM-DD 或 YYYY-MM，请按实际精度填写';
   input.oninput=()=>{obj[f.key]=input.value;changed();};
   wrap.append(label,input);if(f.hint)wrap.append(el('div','hint',f.hint));parent.append(wrap);
+}
+function extraFields(parent,rows,category){
+  const group=el('section','card'),heading=el('h3','','补充字段 · 从填报助手记住');group.append(heading);
+  const shown=category?rows.filter(r=>(r.section||'custom')===category):rows;
+  if(!shown.length)group.append(el('p','hint','在报名网页的助手中输入未知内容，点击“填写并记住此项”，就会出现在这里。'));
+  for(const row of shown){
+    const block=el('div','card'),grid=el('div','form-grid');
+    for(const f of [{key:'label',label:'补充资料名称'},{key:'aliases',label:'补充字段别名',hint:'下次可按资料名称或这些别名识别，用 | 分隔。'},{key:'value',label:'补充填写内容',type:'textarea'}])inputField(grid,f,row);
+    const remove=el('button','quiet danger','删除补充字段');remove.onclick=()=>{if(confirm('删除这个补充字段？点击保存资料后生效，不影响网页已填写内容。')){rows.splice(rows.indexOf(row),1);changed();render();}};block.append(grid,remove);group.append(block);
+  }
+  const add=el('button','add-record','＋ 添加补充字段');add.onclick=()=>{if(rows.length>=200)return toast('补充字段最多支持 200 条。');rows.push({id:crypto.randomUUID(),label:'',aliases:'',value:'',...(category?{section:category}:{})});changed();render();};group.append(add);parent.append(group);
+}
+function categoryField(parent,row){
+  const wrap=el('div','form-field'),label=el('label','','所属分类'),select=el('select');select.id=`category-${crypto.randomUUID()}`;label.htmlFor=select.id;
+  for(const [id,title] of [...SECTIONS.map(s=>[s.id,s.title]),['custom','自定义字段']])select.append(new Option(title,id));
+  select.value=row.section||'custom';select.onchange=()=>{row.section=select.value;changed();};wrap.append(label,select);parent.append(wrap);
 }
 function render() {
   if(!profile)return;
@@ -37,7 +53,7 @@ function render() {
   $('section-title').textContent=sections.find(s=>s.id===section).title;
   $('section-note').textContent=meta?.note||(section==='settings'?'资料属于你。定期保存一份加密备份，换电脑也能继续使用。':section==='custom'?'为学校的特殊问题添加资料；别名用英文竖线 | 分隔。':'每条经历独立保存。填写时选择对应记录，再核对目标网页字段。');
   const root=$('section-content');root.replaceChildren();
-  if(SECTIONS.some(s=>s.id===section)) {const card=el('div','card'),grid=el('div','form-grid');meta.fields.forEach(f=>inputField(grid,f,profile[section]));card.append(grid);root.append(card);}
+  if(SECTIONS.some(s=>s.id===section)) {const card=el('div','card'),grid=el('div','form-grid');meta.fields.forEach(f=>inputField(grid,f,profile[section]));card.append(grid);root.append(card);extraFields(root,profile.custom,section);}
   else if(RECORDS[section]||section==='custom') {
     const rows=profile[section];
     if(!rows.length){const empty=el('div','empty-state');empty.append(el('span','empty-symbol','＋'),el('h2','',`添加第一条${section==='custom'?'自定义资料':meta.singular}`),el('p','','把做过的事整理好，下一次申请就少填一遍。'));root.append(empty);}
@@ -46,7 +62,7 @@ function render() {
       const remove=el('button','quiet danger','删除此条');remove.onclick=()=>{if(confirm('删除这条资料？保存前仍可通过刷新页面放弃本次修改。')){rows.splice(index,1);changed();render();}};head.append(title,remove);
       const grid=el('div','form-grid');
       const fields=section==='custom'?[{key:'label',label:'资料名称'},{key:'aliases',label:'网页字段别名',hint:'例如：本科班级 | 行政班级。不要设置过于宽泛的别名。'},{key:'value',label:'填写内容',type:'textarea'}]:meta.fields;
-      fields.forEach(f=>inputField(grid,f,row));card.append(head,grid);root.append(card);
+      fields.forEach(f=>inputField(grid,f,row));if(section==='custom')categoryField(grid,row);card.append(head,grid);if(section!=='custom'){row.extraFields??=[];extraFields(card,row.extraFields);}root.append(card);
     });
     const add=el('button','add-record',`＋ 添加${meta?.singular||'自定义字段'}`);add.onclick=()=>{if(rows.length>=200)return toast('每类最多支持 200 条记录。');rows.push(section==='custom'?{id:crypto.randomUUID(),label:'',aliases:'',value:''}:{id:crypto.randomUUID()});changed();render();root.lastElementChild.previousElementSibling?.scrollIntoView({behavior:'smooth',block:'start'});};root.append(add);
   } else renderSettings(root);
@@ -63,8 +79,8 @@ function renderSettings(root) {
   root.append(usage,backup,privacy,danger);
 }
 async function save() {
-  const button=$('save');button.disabled=true;const version=edits;
-  try{const r=await rpc('SAVE',{profile,revision,token});revision=r.revision;if(edits===version){dirty=false;$('save-state').textContent='已保存至本机';}toast(edits===version?'资料已加密保存，可以去报名页面使用。':'已保存提交时的内容，新增修改请再次保存。');}catch(e){toast(e.message);}finally{button.disabled=false;}
+  const button=$('save');button.disabled=true;saving=true;const version=edits;
+  try{const r=await rpc('SAVE',{profile,revision,token});revision=r.revision;if(edits===version){dirty=false;$('save-state').textContent='已保存至本机';}toast(edits===version?'资料已加密保存，可以去报名页面使用。':'已保存提交时的内容，新增修改请再次保存。');}catch(e){toast(e.message);}finally{button.disabled=false;saving=false;}
 }
 $('save').onclick=save;
 $('unlock-form').onsubmit=async e=>{e.preventDefault();$('gate-error').textContent='';if(!exists&&$('password').value!==$('confirm-password').value){$('gate-error').textContent='两次输入的密码不一致。';return;}$('unlock-submit').disabled=true;try{await rpc(exists?'UNLOCK':'CREATE',{password:$('password').value});$('password').value='';$('confirm-password').value='';await refresh();}catch(e){$('gate-error').textContent=e.message;}finally{$('unlock-submit').disabled=false;}};
@@ -76,5 +92,12 @@ $('cancel-restore').onclick=()=>{pendingVault=null;$('restore-password').value='
 $('restore-form').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{await rpc('IMPORT',{vault:pendingVault,password:$('restore-password').value});$('restore-password').value='';pendingVault=null;$('restore-dialog').close();await refresh();toast('备份已恢复。');}catch(e){$('restore-error').textContent=e.message;}finally{b.disabled=false;}};
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();if(profile)save();}});
-if(globalThis.chrome?.storage?.onChanged)chrome.storage.onChanged.addListener((changes,area)=>{if(area==='session'&&changes.unlocked&&!changes.unlocked.newValue)refresh().catch(e=>toast(e.message));});
+if(globalThis.chrome?.storage?.onChanged)chrome.storage.onChanged.addListener((changes,area)=>{
+  if(area!=='session'||!changes.unlocked)return;
+  const next=changes.unlocked.newValue;
+  if(!next){refresh().catch(e=>toast(e.message));return;}
+  if(saving||next.token===token&&next.revision===revision)return;
+  if(dirty){$('save-state').textContent='资料库已有新内容；请复制未保存修改后刷新';toast('填报助手或其他窗口更新了资料。当前输入仍保留，直接保存不会覆盖新内容。');}
+  else refresh().catch(e=>toast(e.message));
+});
 refresh().catch(e=>{$('gate-error').textContent=e.message;});

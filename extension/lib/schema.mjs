@@ -53,6 +53,18 @@ export const RECORDS = {
   papers: { title:'论文与成果', singular:'论文', fields:[field('name','论文题目',['论文标题','论文名称','成果名称']),field('journal','发表刊物',['期刊名称','刊物名称','会议名称','发表期刊']),field('date','发表日期',['发表时间','录用时间'],'month'),field('authorOrder','作者排序',['作者排名','本人作者排序']),field('status','发表状态',['论文状态']),field('doi','DOI',['论文DOI']),field('description','论文摘要',['成果简介','论文简介'],'textarea')] }
 };
 export function emptyProfile() { return {version:1, personal:{}, education:{}, application:{}, projects:[], awards:[], papers:[], custom:[]}; }
+export function validateExtras(rows=[],basic=false) {
+  if(!Array.isArray(rows)||rows.length>200)throw new Error('补充字段格式无效或超过 200 条。');
+  const ids=new Set();
+  return rows.map(c=>{
+    if(!c||!['label','aliases','value'].every(k=>typeof c[k]==='string'))throw new Error('补充字段格式无效。');
+    const id=typeof c.id==='string'&&c.id?c.id.slice(0,100):crypto.randomUUID();
+    if(ids.has(id))throw new Error('补充字段编号重复。');ids.add(id);
+    const row={id,label:c.label.slice(0,100),aliases:c.aliases.slice(0,1000),value:c.value.slice(0,20000)};
+    if(basic){if(c.section!==undefined&&!['personal','education','application','custom'].includes(c.section))throw new Error('补充字段分类无效。');row.section=c.section||'custom';}
+    return row;
+  });
+}
 export function validateProfile(p) {
   if (!p || typeof p !== 'object' || p.version !== 1) throw new Error('资料格式不受支持。');
   const clean = emptyProfile();
@@ -61,17 +73,19 @@ export function validateProfile(p) {
   }
   for (const [key, meta] of Object.entries(RECORDS)) {
     if (!Array.isArray(p[key]) || p[key].length > 200) throw new Error('记录格式无效或超过 200 条。');
-    clean[key] = p[key].map(r => { if (!r || typeof r !== 'object') throw new Error('记录格式无效。'); const row={id: typeof r.id==='string' ? r.id.slice(0,100) : crypto.randomUUID()}; for(const f of meta.fields) { if(r[f.key] !== undefined && typeof r[f.key] !== 'string') throw new Error('记录字段必须为文本。'); row[f.key]=(r[f.key] || '').slice(0,20000); } return row; });
+    const recordIds=new Set();
+    clean[key] = p[key].map(r => { if (!r || typeof r !== 'object') throw new Error('记录格式无效。'); const row={id: typeof r.id==='string'&&r.id ? r.id.slice(0,100) : crypto.randomUUID()};if(recordIds.has(row.id))throw new Error('经历编号重复。');recordIds.add(row.id); for(const f of meta.fields) { if(r[f.key] !== undefined && typeof r[f.key] !== 'string') throw new Error('记录字段必须为文本。'); row[f.key]=(r[f.key] || '').slice(0,20000); }row.extraFields=validateExtras(r.extraFields); return row; });
   }
   if (!Array.isArray(p.custom) || p.custom.length > 200) throw new Error('自定义字段格式无效。');
-  clean.custom = p.custom.map(c => { if (!c || !['label','aliases','value'].every(k=>typeof c[k]==='string')) throw new Error('自定义字段格式无效。'); return {id:typeof c.id==='string'?c.id.slice(0,100):crypto.randomUUID(),label:c.label.slice(0,100),aliases:c.aliases.slice(0,1000),value:c.value.slice(0,20000)}; });
+  clean.custom = validateExtras(p.custom,true);
   return clean;
 }
 export function candidates(profile, scope='basic', index=0) {
+  const extra=(c,prefix,group)=>({id:`${prefix}.${c.id}`,key:c.id,label:c.label,aliases:[c.label,...c.aliases.split(/[|\n；;]/)].filter(Boolean),value:c.value,group});
   if (scope !== 'basic') {
     const meta=RECORDS[scope], row=profile[scope]?.[index];
     if (!meta || !row) return [];
-    return meta.fields.map(f=>({...f,id:`${scope}.${f.key}`,value:row[f.key]||'',group:meta.title})).filter(f=>f.value.trim());
+    return [...meta.fields.map(f=>({...f,id:`${scope}.${f.key}`,value:row[f.key]||'',group:meta.title})),...(row.extraFields||[]).map(c=>extra(c,`${scope}.extra`,`${meta.title} · 补充字段`))].filter(f=>f.value.trim());
   }
-  return [...SECTIONS.flatMap(s=>s.fields.map(f=>({...f,id:`${s.id}.${f.key}`,value:profile[s.id]?.[f.key]||'',group:s.title}))), ...profile.custom.map(c=>({id:`custom.${c.id}`,key:c.id,label:c.label,aliases:[c.label,...c.aliases.split(/[|\n；;]/)].filter(Boolean),value:c.value,group:'自定义'}))].filter(f=>f.value.trim());
+  return [...SECTIONS.flatMap(s=>s.fields.map(f=>({...f,id:`${s.id}.${f.key}`,value:profile[s.id]?.[f.key]||'',group:s.title}))), ...profile.custom.map(c=>extra(c,'custom',c.section&&c.section!=='custom'?`${SECTIONS.find(s=>s.id===c.section)?.title} · 补充字段`:'自定义'))].filter(f=>f.value.trim());
 }

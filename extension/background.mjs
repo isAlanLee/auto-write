@@ -1,6 +1,7 @@
 import {emptyProfile,validateProfile,candidates,RECORDS} from './lib/schema.mjs';
 import {createVault,unlockVault,encryptProfile,exportKey,importKey,validateEnvelope} from './lib/vault.mjs';
 import {buildPlan} from './lib/matcher.mjs';
+import {rememberField} from './lib/memory.mjs';
 
 const init=Promise.all([
   chrome.storage.local.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'}),
@@ -28,7 +29,7 @@ async function handle(message,sender) {
   if(sender.id!==chrome.runtime.id) throw new Error('请求来源不受支持。');
   const trusted=isTrusted(sender);
   if(!trusted) {
-    if(!['CATALOG','PLAN','VALUE'].includes(message.type)) throw new Error('页面没有这项权限。');
+    if(!['CATALOG','PLAN','VALUE','REMEMBER'].includes(message.type)) throw new Error('页面没有这项权限。');
     const {grants={}}=await chrome.storage.session.get('grants');
     let origin; try {origin=new URL(sender.url).origin;} catch {throw new Error('页面地址无效。');}
     if(!sender.tab || sender.frameId!==0 || grants[sender.tab.id]!==origin) throw new Error('请点击扩展图标，为当前页面启动助手。');
@@ -73,7 +74,19 @@ async function handle(message,sender) {
     case 'CATALOG': {
       const s=await requireSession();
       const scope=message.scope||'basic', index=Number.isInteger(message.index)?message.index:0;
-      return {records:Object.entries(RECORDS).map(([key,meta])=>({key,title:meta.title,items:s.profile[key].map((r,i)=>({index:i,name:r.name||`未命名${meta.singular} ${i+1}`}))})), fields:candidates(s.profile,scope,index).map(({id,label,group})=>({id,label,group}))};
+      return {revision:s.revision,token:s.token,recordId:scope==='basic'?null:s.profile[scope]?.[index]?.id,records:Object.entries(RECORDS).map(([key,meta])=>({key,title:meta.title,items:s.profile[key].map((r,i)=>({index:i,id:r.id,name:r.name||`未命名${meta.singular} ${i+1}`}))})), fields:candidates(s.profile,scope,index).map(({id,label,group})=>({id,label,group}))};
+    }
+    case 'REMEMBER': {
+      const s=await requireSession();
+      if(message.token!==s.token||message.revision!==s.revision)throw new Error('资料已在其他窗口变更。请先复制补充内容，再重新扫描。');
+      const result=rememberField(s.profile,message);
+      if(result.changed){
+        const key=await importKey(s.key),vault=await encryptProfile(result.profile,key,s.salt);
+        await chrome.storage.local.set({vault});
+        await chrome.storage.session.set({unlocked:{...s,profile:result.profile,revision:s.revision+1}});
+      }
+      const {id,label,value,group}=result.candidate;
+      return {candidate:{id,label,value,group},destination:result.destination,revision:s.revision+(result.changed?1:0)};
     }
     case 'PLAN': {
       const s=await requireSession(); if(!Array.isArray(message.fields)||message.fields.length>400) throw new Error('当前字段过多，请分区填写。');
