@@ -40,9 +40,15 @@
   function memoryEditor(row,name,sourceSelect){
     const details=make('details');details.open=!row.candidateId;
     details.append(make('summary','','没有对应资料？补充并记住'));
-    const nameInput=make('input'),input=make('textarea'),destination=make('select'),button=make('button','primary','填写并记住此项'),note=make('p');
+    const isChoice=['select-one','radio'].includes(row.field.type);
+    const nameInput=make('input'),input=make(isChoice?'select':'textarea'),destination=make('select'),button=make('button','primary','填写并记住此项'),note=make('p');
     nameInput.value=(row.field.labels[0]||row.field.placeholder||'').slice(0,100);nameInput.maxLength=100;
-    nameInput.setAttribute('aria-label',`${name} 记忆名称`);input.setAttribute('aria-label',`${name} 补充内容`);input.maxLength=20000;input.rows=3;input.placeholder='输入本项内容；下拉题填写选项文字，不填内部编号';input.autocomplete='off';input.spellcheck=false;
+    nameInput.setAttribute('aria-label',`${name} 记忆名称`);input.setAttribute('aria-label',`${name} 补充内容`);
+    if(isChoice){
+      input.append(new Option('— 请选择要填写并记住的选项 —',''));
+      row.field.options.forEach((option,index)=>{if(!option.disabled&&!globalThis.__YANLU_CHOICE_MATCHER__.isPlaceholder(option.label))input.append(new Option(option.label,String(index)));});
+      if(input.options.length===1)input.options[0].text='暂无可用选项，请在网页加载完成后重新扫描';
+    }else{input.maxLength=20000;input.rows=3;input.placeholder='输入本项内容';input.autocomplete='off';input.spellcheck=false;}
     for(const e of [nameInput,input])e.style.cssText='font:inherit;width:100%;box-sizing:border-box;border:1px solid #d5dfd1;border-radius:7px;padding:8px;margin:5px 0;';
     destination.setAttribute('aria-label',`${name} 保存分类`);
     if(scope==='basic')for(const [id,title] of [['personal','个人信息'],['education','本科与成绩'],['application','申请与陈述'],['custom','自定义字段']])destination.append(new Option(title,id));
@@ -51,11 +57,14 @@
     details.append(make('p','','资料名称（用于下次识别）'),nameInput,make('p','','补充内容'),input,make('p','','保存到'),destination,note,button);
     row.memoryInput=input;row.memoryDetails=details;
     button.onclick=()=>run(async()=>{
-      const raw=input.value,label=nameInput.value.trim();
-      if(!raw.trim()||!label)return status('请填写资料名称和补充内容。',true);
-      const preview=dom.valueFor(row.field,raw,{sourceLabel:label,manualChoice:row.manualChoice});
-      if(preview.error)return status(`${preview.error}。下拉题也可以在上方“网页选项（人工确认）”中选择。`,true);
-      const options={overwrite:$('overwrite').checked,sourceLabel:label,manualChoice:row.manualChoice,expectedChoice:preview.optionLabel?preview:undefined};
+      const selectedChoice=isChoice&&input.value!==''?row.field.options[Number(input.value)]:null;
+      const raw=isChoice?selectedChoice?.label||'':input.value,label=nameInput.value.trim();
+      if(!raw.trim()||!label)return status(isChoice?'请填写资料名称，并从补充内容菜单中选择一项。':'请填写资料名称和补充内容。',true);
+      // A supplement selection is independent of the existing-source option menu.
+      const manualChoice=isChoice?selectedChoice:row.manualChoice;
+      const preview=dom.valueFor(row.field,raw,{sourceLabel:label,manualChoice});
+      if(preview.error)return status(preview.error,true);
+      const options={overwrite:$('overwrite').checked,sourceLabel:label,manualChoice,expectedChoice:preview.optionLabel?preview:undefined};
       const ready=dom.checkFill(row.ref,raw,options);if(ready.error)return status(`尚未记忆或填写：${ready.error}`,true);
       if(options.overwrite&&dom.hasContent(row.ref)&&!confirm('将覆盖这一项网页已有内容，并把补充内容记入资料库。确定继续？'))return;
       const {labels,name:fieldName,id,placeholder,type}=row.field;
@@ -64,7 +73,7 @@
       if(!catalog.some(item=>item.id===c.id))catalog.push({id:c.id,label:c.label,group:c.group});
       // Refresh menus without rescanning: other unfinished drafts must survive.
       for(const item of rows){const menu=item.sourceSelect;if(menu&&!Array.from(menu.options).some(o=>o.value===c.id))menu.append(new Option(`${c.group} · ${c.label}`,c.id));}
-      row.candidateId=c.id;row.value=c.value;row.sourceLabel=c.label;sourceSelect.value=c.id;input.value='';details.open=false;resolveRow(row);row.check.checked=false;
+      row.candidateId=c.id;row.value=c.value;row.sourceLabel=c.label;row.manualChoice=manualChoice;sourceSelect.value=c.id;input.value='';details.open=false;resolveRow(row);row.check.checked=false;
       const result=await dom.fill(row.ref,c.value,{...options,sourceId:c.id});if(disposed)return;
       if(result.error){row.reason.textContent=`已记入${remembered.destination}，网页未完成：${result.error}`;status(row.reason.textContent+'。记忆已保留，可核对后重试。',true);}
       else{lastUndo=[result];row.reason.textContent=`已填写并记入${remembered.destination}`;status(`${row.reason.textContent}。下次扫描可复用；可在资料库对应分类或该条经历中编辑。没有点击网站保存或提交。`);}
