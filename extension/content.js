@@ -125,7 +125,11 @@
       }
       select.onchange=()=>run(async()=>{row.candidateId=select.value;row.value='';row.check.checked=false;row.sourceLabel='';row.manualChoice=null;if(choiceSelect)choiceSelect.value='';if(select.value){const c=await rpc('VALUE',{scope,index,id:select.value});if(disposed)return;row.value=c.value;row.sourceLabel=c.label;reason.textContent=`已手动指定：${c.label}${field.current?' · 页面已有内容':''}`;resolveRow(row);row.check.checked=!row.resolution?.error&&(!field.current||$('overwrite').checked);}else{reason.textContent='不填写此项';resolveRow(row);}});
       const locate=make('button','locate','定位网页字段 ↗');locate.onclick=()=>{const e=row.ref.el;if(!dom.visible(e)){status('字段已改变，请重新扫描。',true);return;}e.scrollIntoView({behavior:'smooth',block:'center'});const old=e.style.outline;e.style.outline='3px solid #74a43e';setTimeout(()=>{if(e.style.outline==='rgb(116, 164, 62) solid 3px'||e.style.outline==='3px solid rgb(116, 164, 62)')e.style.outline=old;},1800);};
-      card.append(head,pv,select);if(choiceSelect)card.append(choiceSelect);card.append(reason,locate);if(p.status!=='blocked')card.append(memoryEditor(row,name,select));$('fields').append(card);rows.push(row);resolveRow(row);
+      card.append(head,pv,select);if(choiceSelect)card.append(choiceSelect);card.append(reason,locate);if(p.status!=='blocked')card.append(memoryEditor(row,name,select));row.card=card;rows.push(row);resolveRow(row);
+    }
+    // Reorder only the preview cards. Keep refs, tokens and fill order unchanged.
+    for(const [title,group] of [['未填写',rows.filter(r=>!r.field.current)],['已填写',rows.filter(r=>!!r.field.current)]]){
+      if(group.length)$('fields').append(make('h3','label',`${title}（${group.length} 项）`),...group.map(r=>r.card));
     }
     if(!rows.length)$('fields').append(make('div','empty','没有发现可填写的标准字段。\n请先打开编辑表单，或手动操作特殊控件。'));
   }
@@ -135,7 +139,7 @@
     const {plan}=await rpc('PLAN',{scope,index,fields:scanResult.fields.map(({current,options,...f})=>f)});if(disposed)return;
     renderRows(plan);refreshAdd();regionPanel?.refresh();
     const matched=plan.filter(p=>p.status==='matched').length,suggested=plan.filter(p=>p.suggestions?.length).length;
-    status(`识别到 ${scanResult.fields.length} 个可编辑字段，匹配 ${matched} 项，另有 ${suggested} 项需人工确认建议。${catalog.length?'':'当前资料为空，可在下方补充并记住，或先到资料库录入。'}${scanResult.crossFrames?`\n有 ${scanResult.crossFrames} 个跨域内嵌页面，请人工填写。`:''}${scanResult.skipped?`\n已排除 ${scanResult.skipped} 个敏感或不支持的控件。`:''}${scanResult.capped?'\n只显示前 400 项，请分区处理。':''}\n请核对对应关系后再填写。`);
+    status(`识别到 ${scanResult.fields.length} 个可编辑字段，匹配 ${matched} 项，另有 ${suggested} 项需人工确认建议。${catalog.length?'':'当前资料为空，可在下方补充并记住，或先到资料库录入。'}${scanResult.crossFrames?`\n有 ${scanResult.crossFrames} 个跨域内嵌页面，请人工填写。`:''}${scanResult.skipped?`\n已排除 ${scanResult.skipped} 个敏感或不支持的控件。`:''}${scanResult.capped?'\n只显示前 400 项，请分区处理。':''}\n未填写项已置顶；按网页当前内容分组，请核对后再填写。`);
   }
   $('scan').onclick=()=>{if(discardDrafts())run(scan);};
   $('source').onchange=()=>{if(!discardDrafts()){$('source').value=scope==='basic'?'basic':`${scope}:${index}`;return;}const parts=$('source').value.split(':');scope=parts[0];index=Number(parts[1]||0);run(scan);};
