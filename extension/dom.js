@@ -11,9 +11,22 @@
     const fieldset=e.closest('fieldset');if(fieldset){const legend=fieldset.querySelector(':scope > legend');if(legend)out.push(plain(legend));}
     const item=e.closest('.el-form-item,.ant-form-item,.form-group,.form-item,.layui-form-item,.field-row,[data-field]');
     if(item){const l=item.querySelector('.el-form-item__label,.ant-form-item-label,.control-label,.layui-form-label,[data-label],label');if(l && (!group||!l.contains(e)))out.push(plain(l));}
-    const td=e.closest('td');if(td?.previousElementSibling)out.push(plain(td.previousElementSibling));
+    const td=e.closest('td'),table=td?.closest('table');
+    const header=table?Array.from(table.rows).find(r=>r.querySelector('th')):null;
+    const simpleHeader=header&&header.cells.length===td.parentElement.cells.length&&Array.from(table.rows).every(r=>Array.from(r.cells).every(c=>c.colSpan===1&&c.rowSpan===1));
+    if(simpleHeader)out.push(plain(header.cells[td.cellIndex]));
+    else if(td?.previousElementSibling)out.push(plain(td.previousElementSibling));
     const before=e.previousElementSibling;if(before&&['LABEL','SPAN','STRONG','DT'].includes(before.tagName))out.push(plain(before));
     return [...new Set(out.filter(Boolean))];
+  }
+  function fieldContext(e){
+    let parent=e.parentElement;
+    for(let depth=0;parent&&depth<10;depth++,parent=parent.parentElement){
+      const heading=parent.querySelector(':scope > legend,:scope > caption,:scope > h1,:scope > h2,:scope > h3,:scope > .card-header h2,:scope > .panel-heading,:scope > .layui-layer-title');
+      if(heading)return plain(heading);
+      if(parent.getAttribute('role')==='dialog'&&parent.getAttribute('aria-label'))return parent.getAttribute('aria-label').slice(0,180);
+    }
+    return '';
   }
   function roots(doc,ignoreModal=false) {
     const list=[],frames=[];let crossFrames=0;
@@ -44,7 +57,7 @@
       }
       if(unsafe(ls.join(' '))){skipped++;continue;}
       const token=`f${fields.length}`;
-      fields.push({token,type,labels:ls,name:(e.name||'').slice(0,160),id:(e.id||'').slice(0,160),placeholder:(e.placeholder||'').slice(0,180),current,options,maxLength:e.maxLength??-1});
+      fields.push({token,type,labels:ls,context:fieldContext(e),name:(e.name||'').slice(0,160),id:(e.id||'').slice(0,160),placeholder:(e.placeholder||'').slice(0,180),current,options,maxLength:e.maxLength??-1});
       refs.set(token,{el:e,elements,initial:current,field:fields.at(-1)});
       if(fields.length>=400)return {fields,refs,crossFrames,skipped,capped:true};
     }}
@@ -86,7 +99,7 @@
   }
   function checkFill(ref,raw,{overwrite=false,sourceId,sourceLabel,manualChoice,expectedChoice}={}) {
     if(!ref||!visible(ref.el)||ref.el.disabled||ref.el.readOnly||ref.el.closest('fieldset[disabled]'))return {error:'字段已改变或不可编辑，请重新扫描'};
-    if(ref.el.type!==ref.field.type || ref.el.name!==ref.field.name || ref.el.id!==ref.field.id || JSON.stringify(labels(ref.el,ref.field.type==='radio'))!==JSON.stringify(ref.field.labels))return {error:'字段用途已改变，请重新扫描'};
+    if(ref.el.type!==ref.field.type || ref.el.name!==ref.field.name || ref.el.id!==ref.field.id || fieldContext(ref.el)!==ref.field.context || JSON.stringify(labels(ref.el,ref.field.type==='radio'))!==JSON.stringify(ref.field.labels))return {error:'字段用途已改变，请重新扫描'};
     const modal=Array.from(ref.el.ownerDocument.querySelectorAll('dialog[open]')).filter(d=>d.matches(':modal')).at(-1);
     if(modal&&!modal.contains(ref.el))return {error:'该字段位于当前弹窗之外，请重新扫描'};
     if(ref.field.type==='radio' && ref.elements.some(e=>!e.isConnected))return {error:'单选项已更新，请重新扫描'};
@@ -131,7 +144,7 @@
       if(original.length>60||/提交|保存|删除|移除|报名|支付|缴费|确认|下一步|导入|上传|submit|save|delete|pay/i.test(original))continue;
       const text=original.normalize('NFKC').replace(/^[+]\s*/,'').replace(/\((?:最多|至多|限)\s*\d+\s*(?:条|项|个)\)\s*$/,'').trim();
       const chinese=text.replace(/\s+/g,'');
-      if(!/^(新增|添加|增加)(?:一条|一项|新)?(?:项目|科研项目|科研经历|获奖|奖励|获奖经历|获奖记录|奖项|荣誉|论文|成果|记录|经历|教育经历)?$/.test(chinese)&&!/^add(?:\s+(?:project|award|paper|record))?$/i.test(text))continue;
+      if(!/^(新增|添加|增加)(?:一条|一项|一位|新)?(?:项目|科研项目|科研经历|获奖|奖励|获奖经历|获奖记录|奖项|荣誉|论文|成果|记录|经历|教育经历|家庭成员|家庭主要成员|学习经历|工作经历|学习和工作经历|学习工作经历)?$/.test(chinese)&&!/^add(?:\s+(?:project|award|paper|record))?$/i.test(text))continue;
       const container=e.closest('section,fieldset,.card,.panel');
       const context=container?.querySelector('h1,h2,h3,legend')?.textContent.trim().slice(0,40)||'';
       out.push({el:e,label:`${context?context+' · ':''}${original}`});

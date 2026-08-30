@@ -2,11 +2,11 @@ import {SECTIONS,RECORDS,emptyProfile} from './lib/schema.mjs';
 import {rpc,downloadJSON} from './lib/client.mjs';
 const $=id=>document.getElementById(id);
 let profile=null, revision=0, token='', section='personal', dirty=false, edits=0, exists=false, pendingVault=null, toastTimer,saving=false;
-const sections=[...SECTIONS.map(s=>({id:s.id,title:s.title,icon:s.icon})),...Object.entries(RECORDS).map(([id,s],i)=>({id,title:s.title,icon:`0${i+4}`})),{id:'custom',title:'自定义字段',icon:'07'},{id:'settings',title:'备份与使用',icon:'08'}];
+const sections=[...SECTIONS.map(s=>({id:s.id,title:s.title})),...Object.entries(RECORDS).map(([id,s])=>({id,title:s.title})),{id:'custom',title:'自定义字段'},{id:'settings',title:'备份与使用'}].map((s,i)=>({...s,icon:String(i+1).padStart(2,'0')}));
 function el(tag,cls,text) {const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
 function toast(message) {$('notice').textContent=message;$('notice').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('notice').hidden=true,5000);}
 function changed() {dirty=true;edits++;$('save-state').textContent='有未保存的修改';count();}
-function count() {if(!profile)return;let total=0;for(const s of SECTIONS)total+=Object.values(profile[s.id]).filter(Boolean).length;$('field-count').textContent=`${total} 项基础资料 · ${Object.keys(RECORDS).reduce((n,k)=>n+profile[k].length,0)} 条经历`;}
+function count() {if(!profile)return;let total=0;for(const s of SECTIONS)total+=Object.values(profile[s.id]).filter(Boolean).length;$('field-count').textContent=`${total} 项基础资料 · ${Object.keys(RECORDS).reduce((n,k)=>n+profile[k].length,0)} 条记录`;}
 async function refresh() {
   const state=await rpc('STATE',{profile:true});exists=state.exists;
   $('gate').hidden=state.unlocked;$('editor').hidden=!state.unlocked;$('lock').hidden=!state.unlocked;
@@ -51,12 +51,12 @@ function render() {
   for(const b of $('navigation').children)b.classList.toggle('active',b.dataset.section===section);
   const meta=SECTIONS.find(s=>s.id===section)||RECORDS[section];
   $('section-title').textContent=sections.find(s=>s.id===section).title;
-  $('section-note').textContent=meta?.note||(section==='settings'?'资料属于你。定期保存一份加密备份，换电脑也能继续使用。':section==='custom'?'为学校的特殊问题添加资料；别名用英文竖线 | 分隔。':'每条经历独立保存。填写时选择对应记录，再核对目标网页字段。');
+  $('section-note').textContent=meta?.note||(section==='settings'?'资料属于你。定期保存一份加密备份，换电脑也能继续使用。':section==='custom'?'为学校的特殊问题添加资料；别名用英文竖线 | 分隔。':'每条记录独立保存。填写时选择对应记录，再核对目标网页字段。');
   const root=$('section-content');root.replaceChildren();
   if(SECTIONS.some(s=>s.id===section)) {const card=el('div','card'),grid=el('div','form-grid');meta.fields.forEach(f=>inputField(grid,f,profile[section]));card.append(grid);root.append(card);extraFields(root,profile.custom,section);}
   else if(RECORDS[section]||section==='custom') {
     const rows=profile[section];
-    if(!rows.length){const empty=el('div','empty-state');empty.append(el('span','empty-symbol','＋'),el('h2','',`添加第一条${section==='custom'?'自定义资料':meta.singular}`),el('p','','把做过的事整理好，下一次申请就少填一遍。'));root.append(empty);}
+    if(!rows.length){const empty=el('div','empty-state');empty.append(el('span','empty-symbol','＋'),el('h2','',`添加第一条${section==='custom'?'自定义资料':meta.singular}`),el('p','','把常用资料整理好，下一次申请就少填一遍。'));root.append(empty);}
     rows.forEach((row,index)=>{
       const card=el('div','card'),head=el('div','card-header'),title=el('h2','',row.name||row.label||`未命名${meta?.singular||'字段'}`);title.prepend(el('span','index',String(index+1).padStart(2,'0')));
       const remove=el('button','quiet danger','删除此条');remove.onclick=()=>{if(confirm('删除这条资料？保存前仍可通过刷新页面放弃本次修改。')){rows.splice(index,1);changed();render();}};head.append(title,remove);
@@ -69,7 +69,7 @@ function render() {
   count();
 }
 function renderSettings(root) {
-  const usage=el('div','card settings-copy');usage.innerHTML='<h2>从资料库到报名页面</h2><ol><li>先录入资料并点击右上方“保存资料”。建议先录入一两项，试填后再补全。</li><li>打开学校报名页面，点击浏览器工具栏的研路图标，选择“在当前网页启动助手”。</li><li>核对右侧面板显示的域名，选择基础资料或某一条经历，点击“扫描 / 重新识别”。</li><li>核对每一项对应关系。未识别项可以从下拉菜单手动选择资料。默认保留网页已有内容。</li><li>项目、获奖等栏目：先选择资料记录，再选择一个“新增”按钮，点击一次“点击所选新增按钮”。表单出现后重新扫描、填写。网站的保存按钮由你点击。</li><li>换下一条记录后重复上述操作。工具不自动批量新增、不自动保存或提交报名。</li></ol>';
+  const usage=el('div','card settings-copy');usage.innerHTML='<h2>从资料库到报名页面</h2><ol><li>先录入资料并点击右上方“保存资料”。建议先录入一两项，试填后再补全。</li><li>打开学校报名页面，点击浏览器工具栏的研路图标，选择“在当前网页启动助手”。</li><li>核对右侧面板显示的域名，选择基础资料或某一条记录，点击“扫描 / 重新识别”。</li><li>核对每一项对应关系。未识别项可以从下拉菜单手动选择资料。默认保留网页已有内容。</li><li>项目、获奖、家庭成员、学习工作经历等栏目：先选择资料记录，再选择一个“新增”按钮，点击一次“点击所选新增按钮”。表单出现后重新扫描、填写。网站的保存按钮由你点击。</li><li>换下一条记录后重复上述操作。工具不自动批量新增、不自动保存或提交报名。</li></ol>';
   const backup=el('div','card');backup.append(el('h2','','加密备份'),el('p','','导出的文件仍然需要解锁密码。恢复时会替换本机资料库。密码丢失后无法恢复。'));
   const actions=el('div','button-row'),out=el('button','','导出加密备份'),restore=el('button','','恢复加密备份');
   out.onclick=async()=>{try{if(dirty&&!confirm('当前有未保存修改。继续导出上次已保存的版本？'))return;const {vault}=await rpc('EXPORT');downloadJSON(vault,`研路-加密备份-${new Date().toISOString().slice(0,10)}.json`);toast('已导出加密备份。请将密码与备份分开保管。');}catch(e){toast(e.message);}};

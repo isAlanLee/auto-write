@@ -1,6 +1,7 @@
 import {createDemoStore} from './memory-store.mjs';
 import {runDomTests} from './dom-tests.mjs';
 import './region-demo.mjs';
+import './record-demo.mjs';
 const store=createDemoStore(),$=id=>document.getElementById(id);let loaded=false,submits=0;
 globalThis.__YANLU_DEMO_STORE__=store;
 $('application-form').onsubmit=e=>{e.preventDefault();$('submit-state').textContent=`提交次数：${++submits}（仅本地计数，无网络提交）`;};

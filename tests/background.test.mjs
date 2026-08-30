@@ -7,6 +7,13 @@ await import('../extension/background.mjs');
 const trusted={id:'test-extension',url:'chrome-extension://test-extension/options.html'};
 const page={id:'test-extension',url:'https://school.example/apply',tab:{id:1},frameId:0};
 const send=(type,data={},sender=trusted)=>new Promise(resolve=>listener({type,...data},sender,resolve));
+test('extension reload migrates an old unlocked session before catalog and editor reads',async()=>{
+  await send('CREATE',{password:'legacy-session-test'});
+  delete areas.session.unlocked.profile.family;delete areas.session.unlocked.profile.history;
+  const s=await send('STATE',{profile:true});assert.equal(s.ok,true);assert.deepEqual(s.profile.family,[]);assert.deepEqual(s.profile.history,[]);
+  await send('OPEN',{tabId:1});const c=await send('CATALOG',{},page);assert.equal(c.ok,true);assert.ok(c.records.some(r=>r.key==='family'));assert.ok(c.records.some(r=>r.key==='history'));
+  await send('DELETE');notifications.length=0;injections.length=0;
+});
 test('vault lifecycle, least privilege, revisions and lock revocation',async()=>{
   assert.equal((await send('STATE')).exists,false);
   assert.equal((await send('CREATE',{password:'only-for-tests-123'})).ok,true);

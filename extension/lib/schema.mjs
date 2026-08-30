@@ -51,9 +51,21 @@ export const SECTIONS = [
 export const RECORDS = {
   projects: { title:'科研项目', singular:'项目', fields:[field('name','项目名称',['课题名称','科研项目名称','项目题目']),field('type','项目类型',['项目类别','课题类型']),field('level','项目级别',['项目等级','课题级别']),field('role','担任角色',['本人角色','承担角色','项目角色','担任职务']),field('startDate','开始日期',['开始时间','起始时间','起始日期','立项时间'],'month'),field('endDate','结束日期',['结束时间','完成时间','结题时间'],'month'),field('advisor','指导教师',['指导老师','项目导师']),field('organization','承担单位',['项目单位','项目承担单位']),field('description','项目简介',['项目描述','项目介绍','课题简介'],'textarea'),field('contribution','个人贡献',['本人贡献','本人承担工作','本人工作','承担工作','参与内容'],'textarea'),field('outcome','项目成果',['成果说明','研究成果'],'textarea')] },
   awards: { title:'获奖荣誉', singular:'获奖', fields:[field('name','奖项名称',['获奖名称','奖励名称','荣誉名称','竞赛名称']),field('level','获奖级别',['奖励级别','奖项级别','竞赛级别']),field('prize','获奖等级',['奖励等级','奖项等级','奖项等次','获奖等次']),field('date','获奖日期',['获奖时间','颁奖日期','奖励时间'],'month'),field('organization','颁奖单位',['颁发单位','授奖单位','发证单位']),field('rank','本人排名',['个人排名','获奖排名','排名']),field('description','获奖说明',['获奖描述','奖项说明','奖励说明'],'textarea')] },
-  papers: { title:'论文与成果', singular:'论文', fields:[field('name','论文题目',['论文标题','论文名称','成果名称']),field('journal','发表刊物',['期刊名称','刊物名称','会议名称','发表期刊']),field('date','发表日期',['发表时间','录用时间'],'month'),field('authorOrder','作者排序',['作者排名','本人作者排序']),field('status','发表状态',['论文状态']),field('doi','DOI',['论文DOI']),field('description','论文摘要',['成果简介','论文简介'],'textarea')] }
+  papers: { title:'论文与成果', singular:'论文', fields:[field('name','论文题目',['论文标题','论文名称','成果名称']),field('journal','发表刊物',['期刊名称','刊物名称','会议名称','发表期刊']),field('date','发表日期',['发表时间','录用时间'],'month'),field('authorOrder','作者排序',['作者排名','本人作者排序']),field('status','发表状态',['论文状态']),field('doi','DOI',['论文DOI']),field('description','论文摘要',['成果简介','论文简介'],'textarea')] },
+  family: { title:'家庭主要成员', singular:'家庭成员', optionalInLegacy:true, note:'每位成员单独保存；选择对应成员后填写。不要把成员信息当作考生本人资料。', fields:[
+    field('name','成员姓名',['姓名','家庭成员姓名','家庭主要成员姓名','亲属姓名']),field('relationship','与本人关系',['关系','称谓','与考生关系','与申请人关系','家庭关系','亲属关系']),
+    field('gender','性别',['成员性别']),field('birthDate','出生日期',['出生年月','成员出生日期'],'date'),field('politicalStatus','政治面貌',['成员政治面貌','政治身份']),
+    field('organization','工作单位',['单位名称','单位','所在单位','工作单位名称','就职单位']),field('occupation','职业',['从事职业']),field('position','职务',['担任职务','职务名称','岗位']),
+    field('phone','成员联系电话',['联系电话','联系方式','电话号码','手机号码','手机号','家庭成员联系电话']),field('address','联系地址',['居住地址','家庭住址'],'textarea'),field('description','成员备注',['备注','成员说明'],'textarea')
+  ] },
+  history: { title:'学习和工作经历', singular:'学习或工作经历', optionalInLegacy:true, note:'每个学习或工作阶段单独保存，按实际日期精度录入。至今可保留文字；网页日期框需要具体日期时请人工核对，不自动编造。', fields:[
+    field('name','学校或单位名称',['学校名称','单位名称','学校或单位','学习或工作单位','学习工作单位','所在学校或单位','学习工作所在单位','所在单位','工作单位','就读学校']),
+    field('type','经历类型',['经历类别','学习或工作','学习工作类别']),field('startDate','开始日期',['起始日期','起始时间','开始时间','入学时间','入职时间','起年月'],'month'),field('endDate','结束日期',['结束时间','终止时间','毕业时间','离职时间','止年月'],'month'),
+    field('department','院系或部门',['所在院系','院系名称','院系','部门','所在部门']),field('major','专业',['所学专业','专业名称']),field('position','职务或岗位',['职务','担任职务','岗位','岗位名称','职务或职称']),
+    field('education','学历',['学历层次','文化程度']),field('degree','学位',['获得学位']),field('reference','证明人',['证明人姓名']),field('referencePhone','证明人电话',['证明人联系电话','证明人联系方式']),field('description','经历说明',['学习和工作内容','学习工作内容','工作内容','经历描述','备注'],'textarea')
+  ] }
 };
-export function emptyProfile() { return {version:1, personal:{}, education:{}, application:{}, projects:[], awards:[], papers:[], custom:[]}; }
+export function emptyProfile() { return {version:1, personal:{}, education:{}, application:{}, ...Object.fromEntries(Object.keys(RECORDS).map(key=>[key,[]])), custom:[]}; }
 export function validateExtras(rows=[],basic=false) {
   if(!Array.isArray(rows)||rows.length>200)throw new Error('补充字段格式无效或超过 200 条。');
   const ids=new Set();
@@ -73,9 +85,10 @@ export function validateProfile(p) {
     for (const f of section.fields) { const value = p[section.id]?.[f.key]; if (value !== undefined && typeof value !== 'string') throw new Error('资料字段必须为文本。'); clean[section.id][f.key] = (value || '').slice(0,20000); }
   }
   for (const [key, meta] of Object.entries(RECORDS)) {
-    if (!Array.isArray(p[key]) || p[key].length > 200) throw new Error('记录格式无效或超过 200 条。');
+    const records=p[key]===undefined&&meta.optionalInLegacy?[]:p[key];
+    if (!Array.isArray(records) || records.length > 200) throw new Error('记录格式无效或超过 200 条。');
     const recordIds=new Set();
-    clean[key] = p[key].map(r => { if (!r || typeof r !== 'object') throw new Error('记录格式无效。'); const row={id: typeof r.id==='string'&&r.id ? r.id.slice(0,100) : crypto.randomUUID()};if(recordIds.has(row.id))throw new Error('经历编号重复。');recordIds.add(row.id); for(const f of meta.fields) { if(r[f.key] !== undefined && typeof r[f.key] !== 'string') throw new Error('记录字段必须为文本。'); row[f.key]=(r[f.key] || '').slice(0,20000); }row.extraFields=validateExtras(r.extraFields); return row; });
+    clean[key] = records.map(r => { if (!r || typeof r !== 'object') throw new Error('记录格式无效。'); const row={id: typeof r.id==='string'&&r.id ? r.id.slice(0,100) : crypto.randomUUID()};if(recordIds.has(row.id))throw new Error('经历编号重复。');recordIds.add(row.id); for(const f of meta.fields) { if(r[f.key] !== undefined && typeof r[f.key] !== 'string') throw new Error('记录字段必须为文本。'); row[f.key]=(r[f.key] || '').slice(0,20000); }row.extraFields=validateExtras(r.extraFields); return row; });
   }
   if (!Array.isArray(p.custom) || p.custom.length > 200) throw new Error('自定义字段格式无效。');
   clean.custom = validateExtras(p.custom,true);

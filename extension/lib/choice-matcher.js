@@ -12,12 +12,14 @@
   }
   const placeholder=value=>!normalize(value)||/^[-—–]*(?:请选择|请先选择|选择|select|pleaseselect)[-—–.。]*$/i.test(normalize(value));
   const domains=[
-    {id:'personal.politicalStatus',labels:['政治面貌','政治身份'],groups:[
+    {id:'personal.politicalStatus',labels:['政治面貌','政治身份','成员政治面貌'],groups:[
       ['中共党员','中国共产党党员'],
       ['中共预备党员','中国共产党预备党员','中共党员（预备）','中国共产党党员（预备）'],
       ['共青团员','中国共产主义青年团团员']
     ]},
-    {id:'personal.gender',labels:['性别','gender','sex'],groups:[['男','男性'],['女','女性']]},
+    {id:'personal.gender',labels:['性别','成员性别','gender','sex'],groups:[['男','男性'],['女','女性']]},
+    {id:'family.relationship',labels:['与本人关系','与考生关系','与申请人关系','家庭关系','亲属关系','称谓'],groups:[['父亲','爸爸'],['母亲','妈妈'],['哥哥','兄长'],['姐姐','姊姊']]},
+    {id:'history.type',labels:['经历类型','经历类别','学习或工作','学习工作类别'],groups:[['学习','学习经历','教育经历'],['工作','工作经历']]},
     {id:'personal.idType',labels:['证件类型','身份证件类型','证件种类'],groups:[['身份证','居民身份证','中华人民共和国居民身份证']]},
     {id:'personal.ethnicity',labels:['民族','族别'],groups:[['汉','汉族'],['回','回族'],['满','满族'],['蒙古','蒙古族'],['藏','藏族'],['维吾尔','维吾尔族'],['壮','壮族']]},
     {id:'application.degreeType',labels:['学位类型','报考学位类型'],groups:[['学术学位','学术型学位','学术型'],['专业学位','专业型学位','专业型'],['学术型硕士','学术学位硕士','学硕'],['专业型硕士','专业学位硕士','专硕']]},
@@ -30,13 +32,15 @@
   ];
   const fieldName=value=>normalize(value).replace(/[*＊:：]/g,'').replace(/[（(](?:必填|选填)[）)]/g,'');
   function domainFor(field,context) {
-    const bySource=domains.find(d=>d.id===context.sourceId);
+    const sourceId=({'family.gender':'personal.gender','family.politicalStatus':'personal.politicalStatus'})[context.sourceId]||context.sourceId;
+    const bySource=domains.find(d=>d.id===sourceId);
     const byField=domains.filter(d=>(field.labels||[]).some(l=>d.labels.some(a=>fieldName(a)===fieldName(l))));
     if(byField.length>1||bySource&&byField.length&&bySource!==byField[0])return null;
     return byField[0]||bySource||domains.find(d=>d.labels.some(a=>fieldName(a)===fieldName(context.sourceLabel)));
   }
   function groupFor(domain,text) {return domain?.groups.findIndex(g=>g.some(a=>normalize(a)===text))??-1;}
   const exactValueIds=new Set(['personal.name','personal.idNumber','personal.phone','personal.email','personal.postalCode','personal.emergencyName','personal.emergencyPhone','education.studentId','education.gpa','education.gpaScale','education.averageScore','education.rank','education.totalStudents','education.rankPercent','education.cet4','education.cet6','education.ielts','education.toefl','awards.rank','papers.doi']);
+  ['family.name','family.phone','history.reference','history.referencePhone'].forEach(id=>exactValueIds.add(id));
   function requiresExactValue(field,context){
     if(exactValueIds.has(context.sourceId)||/Date$|\.date$/.test(context.sourceId||'')||['date','month','number','tel','email'].includes(field.type))return true;
     return (field.labels||[]).some(l=>/证件号|身份证号|手机号|电话|邮箱|邮件|邮编|邮政编码|学号|绩点|成绩|分数|平均分|专业排名|本人排名|排名百分比|总人数|日期|时间|年份|月份|^doi$/i.test(fieldName(l)));

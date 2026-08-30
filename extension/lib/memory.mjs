@@ -28,7 +28,7 @@ export function rememberField(input,request) {
   if(matches.length>1)throw new Error('这个名称对应多个资料项，请在资料库中核对或使用更明确的名称。');
   const match=matches[0];let id,changed=false;
   if(match){
-    if(matchField({labels:[label]},[match]).status!=='matched')throw new Error('资料名称含有限定含义，请在资料库中核对后再填写。');
+    if(matchField({labels:[label],context:scope==='basic'?'':RECORDS[scope].title},[match]).status!=='matched')throw new Error('资料名称含有限定含义，请在资料库中核对后再填写。');
     const object=match.extra||(scope==='basic'?profile[match.section]:target),key=match.extra?'value':match.key;
     if(object[key]?.trim()&&object[key]!==value)throw new Error('同名资料已有不同内容，未覆盖。请选择已有资料，或到资料库中修改。');
     changed=object[key]!==value;object[key]=value;id=match.id;

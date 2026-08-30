@@ -8,7 +8,12 @@ const init=Promise.all([
   chrome.storage.session.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'})
 ]);
 let queue=Promise.resolve();
-async function session() { return (await chrome.storage.session.get('unlocked')).unlocked; }
+async function session() {
+  const s=(await chrome.storage.session.get('unlocked')).unlocked;
+  // An extension reload can retain an unlocked session from an older version.
+  if(s&&(s.profile.family===undefined||s.profile.history===undefined))return {...s,profile:validateProfile(s.profile)};
+  return s;
+}
 async function requireSession() { const s=await session(); if(!s) throw new Error('资料库已锁定，请点击扩展图标解锁。'); return s; }
 async function clearSession() {
   const {grants={}}=await chrome.storage.session.get('grants');
